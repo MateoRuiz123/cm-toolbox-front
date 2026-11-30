@@ -9,6 +9,7 @@ interface GuiaGalleryCardProps {
   selected: boolean
   canRemigrate?: boolean
   canEditDespachoTesting?: boolean
+  ocultarAsignarEquipoEnTarjeta?: boolean
   reintentoState?: ReintentoItemState
   onToggleSelect: (selected: boolean) => void
   onReintentar: (codigoRemision: string) => void
@@ -22,6 +23,7 @@ export const GuiaGalleryCard = ({
   selected,
   canRemigrate = true,
   canEditDespachoTesting = false,
+  ocultarAsignarEquipoEnTarjeta = false,
   reintentoState,
   onToggleSelect,
   onReintentar,
@@ -32,6 +34,7 @@ export const GuiaGalleryCard = ({
     (check) => check.id === 'gate_equipo_recibidor' && check.resultado === 'no_cumple',
   )
   const mostrarAsignarEquipo =
+    !ocultarAsignarEquipoEnTarjeta &&
     canEditDespachoTesting &&
     canRemigrate &&
     faltaEquipoORecibidor &&

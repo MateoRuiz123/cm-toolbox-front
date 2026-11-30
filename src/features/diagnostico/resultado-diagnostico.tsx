@@ -21,6 +21,7 @@ import type {
 import { VeredictoBadge } from './veredicto-badge'
 import { CopyButton } from '../../shared/ui/copy-button'
 import { AnimatedCounter } from './animated-counter'
+import { AsignarEquipoDespachoModal, type DespachoEditableTarget } from './asignar-equipo-despacho-modal'
 import { CheckRow } from './check-row'
 import { GuiaDetalleModal } from './guia-detalle-modal'
 import { GuiaGalleryCard } from './guia-gallery-card'
@@ -57,6 +58,35 @@ const Chevron = () => (
 const keyDespacho = (idCliente?: number, codigoDespacho?: number) =>
   idCliente && codigoDespacho ? `${idCliente}:${codigoDespacho}` : null
 
+const construirTargetDespacho = (
+  item: ItemDiagnostico,
+  codigosOverride?: string[],
+): DespachoEditableTarget | null => {
+  if (!item.id_cliente || !item.codigo_despacho || item.codigo_despacho <= 0) return null
+  let codigosRemision: string[]
+  if (codigosOverride) {
+    codigosRemision = codigosOverride
+  } else {
+    const pendientes = item.guias.filter((g) => g.veredicto !== 'OK').map((g) => g.codigo_remision)
+    codigosRemision = pendientes.length > 0 ? pendientes : item.guias.map((g) => g.codigo_remision)
+  }
+  return {
+    id_cliente: item.id_cliente,
+    codigo_despacho: item.codigo_despacho,
+    cuenta: item.cuenta,
+    equipo: item.equipo,
+    recibidor: item.recibidor,
+    movil: item.movil,
+    codigosRemision,
+  }
+}
+
+const despachoTieneEquipoYRecibidor = (item: ItemDiagnostico) =>
+  Boolean(item.equipo?.trim()) &&
+  item.recibidor !== null &&
+  item.recibidor !== undefined &&
+  item.recibidor > 0
+
 interface GuiaCardProps {
   guia: GuiaDiagnostico
   item: ItemDiagnostico
@@ -64,6 +94,7 @@ interface GuiaCardProps {
   selected: boolean
   canRemigrate: boolean
   canEditDespachoTesting: boolean
+  ocultarAsignarEquipoEnTarjeta?: boolean
   reintentoState?: ReintentoItemState
   onToggle: (open: boolean) => void
   onToggleSelect: (selected: boolean) => void
@@ -78,6 +109,7 @@ const GuiaCard = ({
   selected,
   canRemigrate,
   canEditDespachoTesting,
+  ocultarAsignarEquipoEnTarjeta = false,
   reintentoState,
   onToggle,
   onToggleSelect,
@@ -96,6 +128,7 @@ const GuiaCard = ({
     (check) => check.id === 'gate_equipo_recibidor' && check.resultado === 'no_cumple',
   )
   const mostrarAsignarEquipo =
+    !ocultarAsignarEquipoEnTarjeta &&
     canEditDespachoTesting &&
     canRemigrate &&
     faltaEquipoORecibidor &&
@@ -296,6 +329,7 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
   const [despachosOverrides, setDespachosOverrides] = useState<Record<string, AsignarEquipoDespachoOutput>>({})
   const [batchLoading, setBatchLoading] = useState(false)
   const [modalGuia, setModalGuia] = useState<{ guia: GuiaDiagnostico; item: ItemDiagnostico } | null>(null)
+  const [modalDespacho, setModalDespacho] = useState<DespachoEditableTarget | null>(null)
   const [copiandoFallidas, setCopiandoFallidas] = useState(false)
 
   const itemsActualizados = useMemo(
@@ -374,7 +408,45 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
         return { ...item, guias: guiasCoincidentes }
       })
       .filter((item): item is ItemDiagnostico => item !== null)
-  }, [data.items, searchQuery, filtroVeredicto])
+  }, [itemsActualizados, searchQuery, filtroVeredicto])
+
+  const despachoComunBarra = useMemo((): DespachoEditableTarget | null => {
+    const pares = itemsFiltrados.flatMap((item) => item.guias.map((guia) => ({ item, guia })))
+    if (selectedCodigos.size > 0) {
+      const seleccionados = pares.filter((p) => selectedCodigos.has(p.guia.codigo_remision))
+      if (seleccionados.length === 0) return null
+      const keys = new Set(seleccionados.map((p) => keyDespacho(p.item.id_cliente, p.item.codigo_despacho)))
+      if (keys.size !== 1 || keys.has(null)) return null
+      return construirTargetDespacho(
+        seleccionados[0].item,
+        seleccionados.map((p) => p.guia.codigo_remision),
+      )
+    }
+
+    const remisionesSueltas = pares.filter((p) => p.item.origen === 'remision')
+    if (remisionesSueltas.length < 2) return null
+    const keys = new Set(remisionesSueltas.map((p) => keyDespacho(p.item.id_cliente, p.item.codigo_despacho)))
+    if (keys.size !== 1 || keys.has(null)) return null
+    const pendientes = remisionesSueltas
+      .filter((p) => p.guia.veredicto !== 'OK')
+      .map((p) => p.guia.codigo_remision)
+    const codigos =
+      pendientes.length > 0 ? pendientes : remisionesSueltas.map((p) => p.guia.codigo_remision)
+    return construirTargetDespacho(remisionesSueltas[0].item, codigos)
+  }, [itemsFiltrados, selectedCodigos])
+
+  const modalDespachoActual = useMemo((): DespachoEditableTarget | null => {
+    if (!modalDespacho) return null
+    const key = keyDespacho(modalDespacho.id_cliente, modalDespacho.codigo_despacho)
+    const override = key ? despachosOverrides[key] : undefined
+    if (!override) return modalDespacho
+    return {
+      ...modalDespacho,
+      equipo: override.equipo,
+      recibidor: override.recibidor,
+      movil: override.movil,
+    }
+  }, [modalDespacho, despachosOverrides])
 
   const todasLasGuiasVisibles = useMemo(
     () => itemsFiltrados.flatMap((it) => it.guias),
@@ -503,8 +575,7 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
   }
 
   // Reintento masivo en lotes concurrentes de 3
-  const handleReintentarSeleccionadas = async () => {
-    const codigosAProcesar = Array.from(selectedCodigos)
+  const reintentarLote = async (codigosAProcesar: string[]) => {
     if (codigosAProcesar.length === 0 || batchLoading) return
 
     setBatchLoading(true)
@@ -537,6 +608,10 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
     setBatchLoading(false)
   }
 
+  const handleReintentarSeleccionadas = async () => {
+    await reintentarLote(Array.from(selectedCodigos))
+  }
+
   const exitoTotalCount = Object.values(reintentosState).filter((s) => s.status === 'success').length
 
   const stats = useMemo(() => {
@@ -555,6 +630,56 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
     }
     return { total, ok, bloqueadas, parciales }
   }, [data])
+
+  const renderCabeceraDespacho = (item: ItemDiagnostico) => {
+    const target = construirTargetDespacho(item)
+    const yaAsignado = despachoTieneEquipoYRecibidor(item)
+    const faltaEnChecks = item.guias.some((g) =>
+      g.checks.some((c) => c.id === 'gate_equipo_recibidor' && c.resultado === 'no_cumple'),
+    )
+    const mostrarBotonDespacho = esTesting && canRemigrate && target !== null
+    const etiquetaBoton =
+      yaAsignado || !faltaEnChecks
+        ? 'Editar equipo del despacho (Testing)'
+        : 'Asignar equipo al despacho (Testing)'
+
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="font-bold uppercase tracking-wider text-[var(--text-body)]">
+            {etiquetaItem(item)}
+          </span>
+          {item.codigo_despacho !== undefined && item.codigo_despacho > 0 && (
+            <CopyButton text={String(item.codigo_despacho)} />
+          )}
+          {item.cuenta && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="truncate" title={item.cuenta}>
+                {item.cuenta}
+              </span>
+            </>
+          )}
+          {(item.equipo || item.recibidor || item.movil) && (
+            <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-body)]">
+              {`Eq: ${item.equipo ?? '—'} · Rec: ${item.recibidor ?? '—'}`}
+              {item.movil ? ` · Móvil: ${item.movil}` : ''}
+            </span>
+          )}
+        </div>
+
+        {mostrarBotonDespacho && (
+          <button
+            type="button"
+            onClick={() => setModalDespacho(target)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--color-primary)]/40 bg-[var(--color-primary-soft)] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-primary)] transition-colors hover:bg-[var(--color-primary)] hover:text-[var(--color-primary-contrast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
+          >
+            {etiquetaBoton}
+          </button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <section aria-live="polite" className="space-y-2.5 sm:space-y-3">
@@ -794,6 +919,18 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
             </button>
           )}
 
+          {/* Botón para asignar equipo a despacho común (solo Testing) */}
+          {esTesting && canRemigrate && despachoComunBarra && (
+            <button
+              type="button"
+              onClick={() => setModalDespacho(despachoComunBarra)}
+              title="Asignar equipo, recibidor y móvil en agw_despachos para el despacho compartido"
+              className="flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--color-primary)]/40 bg-[var(--color-primary-soft)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-primary)] transition-colors hover:bg-[var(--color-primary)] hover:text-[var(--color-primary-contrast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
+            >
+              <span>{`Asignar equipo despacho ${despachoComunBarra.codigo_despacho} (Testing)`}</span>
+            </button>
+          )}
+
           {/* Botón de reintento masivo en naranja Coordinadora */}
           <button
             type="button"
@@ -881,16 +1018,27 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
       {viewMode === 'list' ? (
         <div className="space-y-5 animate-view-fade">
           {itemsFiltrados.map((item, itemIndex) => (
-            <section key={`${item.origen}-${item.codigo_despacho ?? item.codigo_remision ?? itemIndex}`} className="space-y-2.5">
-              <div className="flex items-center gap-2 px-1 text-xs text-[var(--text-muted)]">
-                <span className="font-bold uppercase tracking-wider text-[var(--text-body)]">{etiquetaItem(item)}</span>
-                {item.cuenta && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="truncate" title={item.cuenta}>{item.cuenta}</span>
-                  </>
-                )}
-              </div>
+            <section
+              key={
+                item.origen === 'despacho'
+                  ? `despacho-${item.codigo_despacho ?? itemIndex}`
+                  : `remision-${item.codigo_remision ?? itemIndex}`
+              }
+              className="space-y-2.5"
+            >
+              {item.origen === 'despacho' ? (
+                renderCabeceraDespacho(item)
+              ) : (
+                <div className="flex items-center gap-2 px-1 text-xs text-[var(--text-muted)]">
+                  <span className="font-bold uppercase tracking-wider text-[var(--text-body)]">{etiquetaItem(item)}</span>
+                  {item.cuenta && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="truncate" title={item.cuenta}>{item.cuenta}</span>
+                    </>
+                  )}
+                </div>
+              )}
               <div className="space-y-2.5">
                 {item.guias.map((guia) => {
                   const id = idGuia(itemIndex, guia)
@@ -903,6 +1051,7 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
                         selected={selectedCodigos.has(guia.codigo_remision)}
                         canRemigrate={canRemigrate}
                         canEditDespachoTesting={esTesting}
+                        ocultarAsignarEquipoEnTarjeta={item.origen === 'despacho'}
                         reintentoState={reintentosState[guia.codigo_remision]}
                         onToggle={(open) => alternarAcordeon(id, open)}
                         onToggleSelect={(sel) => toggleSelectGuia(guia.codigo_remision, sel)}
@@ -932,15 +1081,7 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
                     key={`despacho-${item.codigo_despacho ?? itemIndex}`}
                     className="space-y-2.5"
                   >
-                    <div className="flex items-center gap-2 px-1 text-xs text-[var(--text-muted)]">
-                      <span className="font-bold uppercase tracking-wider text-[var(--text-body)]">{etiquetaItem(item)}</span>
-                      {item.cuenta && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="truncate" title={item.cuenta}>{item.cuenta}</span>
-                        </>
-                      )}
-                    </div>
+                    {renderCabeceraDespacho(item)}
                     <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
                       {item.guias.map((guia) => (
                         <GuiaGalleryCard
@@ -950,6 +1091,7 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
                           selected={selectedCodigos.has(guia.codigo_remision)}
                           canRemigrate={canRemigrate}
                           canEditDespachoTesting={esTesting}
+                          ocultarAsignarEquipoEnTarjeta
                           reintentoState={reintentosState[guia.codigo_remision]}
                           onToggleSelect={(sel) => toggleSelectGuia(guia.codigo_remision, sel)}
                           onReintentar={handleReintentarIndividual}
@@ -992,6 +1134,25 @@ export const ResultadoDiagnostico = ({ data, onRediagnosticar }: ResultadoDiagno
             )
           })()}
         </div>
+      )}
+
+      {/* Modal para asignar equipo/recibidor/movil a nivel de despacho (solo Testing) */}
+      {modalDespachoActual && (
+        <AsignarEquipoDespachoModal
+          target={modalDespachoActual}
+          reintentosState={reintentosState}
+          onGuardar={handleAsignarEquipoDespacho}
+          onReintentarLote={reintentarLote}
+          onRediagnosticar={
+            onRediagnosticar
+              ? () => {
+                  setModalDespacho(null)
+                  onRediagnosticar()
+                }
+              : undefined
+          }
+          onClose={() => setModalDespacho(null)}
+        />
       )}
 
       {/* Modal Dialog detallado al hacer clic en tarjeta de cuadrícula */}
