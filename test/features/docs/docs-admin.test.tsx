@@ -364,4 +364,124 @@ describe("Docs Admin UI & CA-A07", () => {
       screen.getByText(/No se encontraron clientes para «inexistente»\./i),
     ).toBeInTheDocument();
   });
+
+  it("ClientsPage pide confirmación antes de deshabilitar, limpia activationUrl al crear otro y pagina de 25", async () => {
+    const clientesPaginados = Array.from({ length: 30 }, (_, idx) => ({
+      id: `900000${String(idx + 1).padStart(2, "0")}`,
+      name: `Cliente ${idx + 1}`,
+      email: `cliente${idx + 1}@empresa.com`,
+      status: "active" as const,
+      createdAt: "2026-10-10T00:00:00.000Z",
+      updatedAt: "2026-10-10T00:00:00.000Z",
+    }));
+    vi.spyOn(docsApi, "fetchAdminClients").mockResolvedValue(clientesPaginados);
+    const updateStatusSpy = vi
+      .spyOn(docsApi, "updateAdminClientStatus")
+      .mockResolvedValue({ ...clientesPaginados[0], status: "disabled" });
+
+    let resolverSegundoCliente!: (
+      value: Awaited<ReturnType<typeof docsApi.createAdminClient>>,
+    ) => void;
+    const createSpy = vi
+      .spyOn(docsApi, "createAdminClient")
+      .mockResolvedValueOnce({
+        id: "900999001",
+        name: "Primero",
+        email: "uno@cliente.com",
+        status: "pending",
+        createdAt: "2026-10-23T00:00:00.000Z",
+        updatedAt: "2026-10-23T00:00:00.000Z",
+        activationUrl:
+          "http://localhost:3000/cliente/login?client=900999001&activation_token=previo",
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolverSegundoCliente = resolve;
+          }),
+      );
+
+    render(
+      <AccessContext.Provider value={makeAccessContext(true)}>
+        <MemoryRouter>
+          <ClientsPage />
+        </MemoryRouter>
+      </AccessContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Cliente 1")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Mostrando 1–25 de 30")).toBeInTheDocument();
+    expect(screen.queryByText("Cliente 26")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+    expect(screen.getByText("Mostrando 26–30 de 30")).toBeInTheDocument();
+    expect(screen.getByText("Cliente 26")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Deshabilitar" })[0]);
+    expect(updateStatusSpy).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("dialog", { name: /¿Deshabilitar a Cliente 26\?/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(updateStatusSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Deshabilitar" })[0]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Deshabilitar cliente" }),
+    );
+    await waitFor(() => {
+      expect(updateStatusSpy).toHaveBeenCalledWith("90000026", "disabled");
+    });
+
+    fireEvent.change(screen.getByLabelText("NIT"), {
+      target: { value: "900999001" },
+    });
+    fireEvent.change(screen.getByLabelText("Nombre"), {
+      target: { value: "Primero" },
+    });
+    fireEvent.change(screen.getByLabelText("Correo"), {
+      target: { value: "uno@cliente.com" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Crear y enviar activación/i }),
+    );
+    expect(await screen.findByText(/activation_token=previo/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("NIT"), {
+      target: { value: "900999002" },
+    });
+    fireEvent.change(screen.getByLabelText("Nombre"), {
+      target: { value: "Segundo" },
+    });
+    fireEvent.change(screen.getByLabelText("Correo"), {
+      target: { value: "dos@cliente.com" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Crear y enviar activación/i }),
+    );
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledTimes(2);
+      expect(
+        screen.queryByText(/activation_token=previo/i),
+      ).not.toBeInTheDocument();
+    });
+
+    resolverSegundoCliente({
+      id: "900999002",
+      name: "Segundo",
+      email: "dos@cliente.com",
+      status: "pending",
+      createdAt: "2026-10-23T00:00:00.000Z",
+      updatedAt: "2026-10-23T00:00:00.000Z",
+      activationUrl:
+        "http://localhost:3000/cliente/login?client=900999002&activation_token=nuevo",
+    });
+
+    expect(await screen.findByText(/activation_token=nuevo/i)).toBeInTheDocument();
+  });
 });

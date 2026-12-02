@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OpenApiViewer } from "../../../src/features/docs/openapi-viewer";
 
 const spec = {
@@ -82,7 +82,12 @@ const spec = {
 };
 
 describe("OpenApiViewer", () => {
-  it("muestra URL base, cURL de token, campo obligatorio y error", async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("muestra URL base, $ACCESS_TOKEN por defecto, opt-in para token real, región accesible y fallback de copiado", async () => {
     const user = userEvent.setup();
     render(<OpenApiViewer document={spec} />);
 
@@ -101,8 +106,93 @@ describe("OpenApiViewer", () => {
       screen.getByText(/El campo valoracion es requerido/),
     ).toBeInTheDocument();
 
+    const bashRegions = screen.getAllByRole("region", { name: "Código bash" });
+    expect(bashRegions[0]).toHaveAttribute("tabindex", "0");
+
     await user.type(screen.getByLabelText("Token de acceso"), "eyJ-prueba");
-    expect(screen.getByText(/Bearer eyJ-prueba/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/export ACCESS_TOKEN="\.\.\."/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Authorization: Bearer \$ACCESS_TOKEN/).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/eyJ-prueba/)).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: /Incluir mi token en el cURL/i,
+      }),
+    );
+    expect(
+      screen.getByText(/export ACCESS_TOKEN="eyJ-prueba"/),
+    ).toBeInTheDocument();
+
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: vi.fn().mockRejectedValue(new Error("sin permiso")),
+      },
+    });
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: vi.fn().mockReturnValue(false),
+    });
+
+    await user.click(screen.getByRole("button", { name: "Copiar URL" }));
+    expect(
+      await screen.findByRole("button", { name: "No se pudo copiar" }),
+    ).toBeInTheDocument();
+  });
+
+  it("marca activo en el nav lateral al elemento visible con menor top", () => {
+    let observerCallback: IntersectionObserverCallback | null = null;
+    class FakeIntersectionObserver {
+      constructor(cb: IntersectionObserverCallback) {
+        observerCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+
+    render(<OpenApiViewer document={spec} />);
+
+    const authEl = document.getElementById("autenticacion");
+    const guiaEl = document.getElementById("post-clientes-guia");
+    expect(authEl).not.toBeNull();
+    expect(guiaEl).not.toBeNull();
+
+    vi.spyOn(authEl!, "getBoundingClientRect").mockReturnValue({
+      top: 220,
+    } as DOMRect);
+    vi.spyOn(guiaEl!, "getBoundingClientRect").mockReturnValue({
+      top: 40,
+    } as DOMRect);
+
+    act(() => {
+      observerCallback?.(
+        [
+          {
+            target: authEl!,
+            isIntersecting: true,
+          } as unknown as IntersectionObserverEntry,
+          {
+            target: guiaEl!,
+            isIntersecting: true,
+          } as unknown as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver,
+      );
+    });
+
+    const guiaLink = screen.getByRole("link", {
+      name: /\/clientes\/guia/i,
+    });
+    expect(guiaLink).toHaveAttribute("aria-current", "location");
   });
 
   it("muestra parámetros path/query, autogenera ejemplo desde schema y filtra endpoints", async () => {

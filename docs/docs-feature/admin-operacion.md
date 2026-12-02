@@ -125,6 +125,8 @@ Copy de éxito: *Se envió el enlace para que el cliente cree su contraseña.*
 
 `GET /v1/admin/clients` → `{ "data": Client[] }`
 
+> **Deuda técnica:** `GET /v1/admin/clients` en `cm-docs-ms` aún no acepta parámetros de paginación (`page`, `limit`), por lo que el front realiza paginación client-side de 25 registros por página en `/docs/admin/clientes`.
+
 `POST /v1/admin/clients`
 
 ```json

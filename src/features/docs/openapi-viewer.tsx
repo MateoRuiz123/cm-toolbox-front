@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useCopyToClipboard } from "@/shared/lib/use-copy-to-clipboard";
 import {
   buildOpenApiDocument,
   curlWithToken,
@@ -18,21 +19,21 @@ const CopyButton = ({
   readonly text: string;
   readonly label: string;
 }) => {
-  const [copied, setCopied] = useState(false);
+  const { copied, failed, copy } = useCopyToClipboard();
 
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    globalThis.setTimeout(() => setCopied(false), 1500);
-  };
+  const textLabel = copied ? "Copiado" : failed ? "No se pudo copiar" : label;
 
   return (
     <button
       type="button"
-      onClick={() => void handleCopy()}
-      className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-3 py-1 text-[11px] font-bold text-[var(--text-body)] hover:bg-[var(--surface-sunken)]"
+      onClick={() => void copy(text)}
+      className={`cursor-pointer rounded-[var(--radius-pill)] border px-3 py-1 text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] ${
+        failed
+          ? "border-[var(--state-error)]/40 bg-[var(--alert-error-bg)] text-[var(--state-error)]"
+          : "border-[var(--border-default)] bg-[var(--surface-card)] text-[var(--text-body)] hover:bg-[var(--surface-sunken)]"
+      }`}
     >
-      {copied ? "Copiado" : label}
+      {textLabel}
     </button>
   );
 };
@@ -98,17 +99,24 @@ const CodeBlock = ({
 }) => (
   <div className="overflow-hidden rounded-[var(--radius-3)] border border-[var(--code-border)] shadow-[var(--shadow-panel)]">
     <div className="flex items-center justify-between border-b border-[var(--code-border)] bg-[var(--surface-bar)] px-3 py-2">
-      <span className="flex items-center gap-1.5" aria-hidden="true">
-        <span className="size-2.5 rounded-full bg-[var(--state-error)] opacity-70" />
-        <span className="size-2.5 rounded-full bg-[var(--state-warning)] opacity-70" />
-        <span className="size-2.5 rounded-full bg-[var(--state-success)] opacity-70" />
-        <span className="ml-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+      <span className="flex items-center gap-1.5">
+        <span className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
+          <span className="size-2.5 rounded-full bg-[var(--state-error)] opacity-70" />
+          <span className="size-2.5 rounded-full bg-[var(--state-warning)] opacity-70" />
+          <span className="size-2.5 rounded-full bg-[var(--state-success)] opacity-70" />
+        </span>
+        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] sm:ml-2">
           {lang}
         </span>
       </span>
       <CopyButton text={text} label={label} />
     </div>
-    <pre className="overflow-x-auto bg-[var(--code-bg)] p-4 font-mono text-xs leading-relaxed text-[var(--code-fg)]">
+    <pre
+      tabIndex={0}
+      role="region"
+      aria-label={`Código ${lang}`}
+      className="overflow-x-auto bg-[var(--code-bg)] p-4 font-mono text-xs leading-relaxed text-[var(--code-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--border-focus)]"
+    >
       {text}
     </pre>
   </div>
@@ -136,9 +144,9 @@ const ParamTable = ({
   return (
     <div className="space-y-2">
       <h4 className="text-sm font-bold text-[var(--text-body)]">{title}</h4>
-      <div className="overflow-x-auto rounded-[var(--radius-2)] border border-[var(--border-default)]">
-        <table className="w-full min-w-[640px] border-collapse text-left text-xs">
-          <thead className="bg-[var(--surface-sunken)] text-[11px] font-bold text-[var(--text-muted)]">
+      <div className="rounded-[var(--radius-2)] md:overflow-x-auto md:border md:border-[var(--border-default)]">
+        <table className="block w-full border-collapse text-left text-xs md:table md:min-w-[640px]">
+          <thead className="hidden bg-[var(--surface-sunken)] text-[11px] font-bold text-[var(--text-muted)] md:table-header-group">
             <tr>
               <th className="px-3 py-2">{columnLabel}</th>
               <th className="px-3 py-2">Tipo</th>
@@ -146,19 +154,27 @@ const ParamTable = ({
               <th className="px-3 py-2">Descripción</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--border-default)] bg-[var(--surface-card)]">
+          <tbody className="block space-y-2.5 md:table-row-group md:space-y-0 md:divide-y md:divide-[var(--border-default)] md:bg-[var(--surface-card)]">
             {rows.map((row) => (
-              <tr key={`${columnLabel}-${row.name}`}>
-                <td className="px-3 py-2 font-mono text-[var(--text-body)]">
+              <tr
+                key={`${columnLabel}-${row.name}`}
+                className="block rounded-[var(--radius-2)] border border-[var(--border-default)] bg-[var(--surface-card)] p-3 md:table-row md:rounded-none md:border-0 md:bg-transparent md:p-0"
+              >
+                <td className="block font-mono font-bold text-[var(--text-body)] md:table-cell md:px-3 md:py-2 md:font-normal">
                   {row.name}
                 </td>
-                <td className="px-3 py-2 text-[var(--text-muted)]">
+                <td className="inline-block pt-1 text-[var(--text-muted)] md:table-cell md:px-3 md:py-2">
                   {row.type}
                 </td>
-                <td className="px-3 py-2 text-[var(--text-body)]">
+                <td className="inline-block pl-2 pt-1 text-[var(--text-body)] before:mr-2 before:text-[var(--text-muted)] before:content-['·'] md:table-cell md:px-3 md:py-2 md:before:content-none">
+                  <span className="mr-1 text-[11px] text-[var(--text-muted)] md:hidden">
+                    Req:
+                  </span>
                   <YesNo value={row.required} />
                 </td>
-                <td className="px-3 py-2 text-[var(--text-muted)]">
+                <td
+                  className={`${row.description ? "block pt-1" : "hidden"} text-[var(--text-muted)] md:table-cell md:px-3 md:py-2`}
+                >
                   {row.description}
                 </td>
               </tr>
@@ -181,9 +197,9 @@ const FieldTables = ({
         <h4 className="text-sm font-bold text-[var(--text-body)]">
           {section.title}
         </h4>
-        <div className="overflow-x-auto rounded-[var(--radius-2)] border border-[var(--border-default)]">
-          <table className="w-full min-w-[720px] border-collapse text-left text-xs">
-            <thead className="bg-[var(--surface-sunken)] text-[11px] font-bold text-[var(--text-muted)]">
+        <div className="rounded-[var(--radius-2)] md:overflow-x-auto md:border md:border-[var(--border-default)]">
+          <table className="block w-full border-collapse text-left text-xs md:table md:min-w-[720px]">
+            <thead className="hidden bg-[var(--surface-sunken)] text-[11px] font-bold text-[var(--text-muted)] md:table-header-group">
               <tr>
                 <th className="px-3 py-2">Campo</th>
                 <th className="px-3 py-2">Tipo</th>
@@ -192,22 +208,32 @@ const FieldTables = ({
                 <th className="px-3 py-2">Descripción</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border-default)] bg-[var(--surface-card)]">
+            <tbody className="block space-y-2.5 md:table-row-group md:space-y-0 md:divide-y md:divide-[var(--border-default)] md:bg-[var(--surface-card)]">
               {section.rows.map((row) => (
-                <tr key={`${section.title}-${row.name}`}>
-                  <td className="px-3 py-2 font-mono text-[var(--text-body)]">
+                <tr
+                  key={`${section.title}-${row.name}`}
+                  className="block rounded-[var(--radius-2)] border border-[var(--border-default)] bg-[var(--surface-card)] p-3 md:table-row md:rounded-none md:border-0 md:bg-transparent md:p-0"
+                >
+                  <td className="block font-mono font-bold text-[var(--text-body)] md:table-cell md:px-3 md:py-2 md:font-normal">
                     {row.name}
                   </td>
-                  <td className="px-3 py-2 text-[var(--text-muted)]">
+                  <td className="inline-block pt-1 text-[var(--text-muted)] md:table-cell md:px-3 md:py-2">
                     {row.type}
                   </td>
-                  <td className="px-3 py-2 text-[var(--text-body)]">
+                  <td className="inline-block pl-2 pt-1 text-[var(--text-body)] before:mr-2 before:text-[var(--text-muted)] before:content-['·'] md:table-cell md:px-3 md:py-2 md:before:content-none">
+                    <span className="mr-1 text-[11px] text-[var(--text-muted)] md:hidden">
+                      Oblig:
+                    </span>
                     <YesNo value={row.required} />
                   </td>
-                  <td className="px-3 py-2 text-[var(--text-muted)]">
+                  <td
+                    className={`${row.validations ? "block pt-1 text-[11px]" : "hidden"} text-[var(--text-muted)] md:table-cell md:px-3 md:py-2 md:text-xs`}
+                  >
                     {row.validations}
                   </td>
-                  <td className="px-3 py-2 text-[var(--text-muted)]">
+                  <td
+                    className={`${row.description ? "block pt-1" : "hidden"} text-[var(--text-muted)] md:table-cell md:px-3 md:py-2`}
+                  >
                     {row.description}
                   </td>
                 </tr>
@@ -223,9 +249,13 @@ const FieldTables = ({
 const OperationSection = ({
   operation,
   token,
+  includeTokenInCurl,
+  onToggleIncludeToken,
 }: {
   readonly operation: OperationView;
   readonly token: string;
+  readonly includeTokenInCurl: boolean;
+  readonly onToggleIncludeToken: (next: boolean) => void;
 }) => (
   <section
     id={operation.id}
@@ -321,11 +351,22 @@ const OperationSection = ({
         lang="bash"
         text={
           operation.usesBearer
-            ? curlWithToken(operation.curl, token)
+            ? curlWithToken(operation.curl, token, includeTokenInCurl)
             : operation.curl
         }
         label="Copiar cURL"
       />
+      {operation.usesBearer ? (
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text-muted)]">
+          <input
+            type="checkbox"
+            checked={includeTokenInCurl}
+            onChange={(event) => onToggleIncludeToken(event.target.checked)}
+            className="size-3.5 cursor-pointer rounded-[2px] border-[var(--border-default)] text-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
+          />
+          <span>Incluir mi token en el cURL (no recomendado)</span>
+        </label>
+      ) : null}
     </div>
   </section>
 );
@@ -336,6 +377,7 @@ const OperationSection = ({
 export const OpenApiViewer = ({ document }: OpenApiViewerProps) => {
   const doc = useMemo(() => buildOpenApiDocument(document), [document]);
   const [token, setToken] = useState("");
+  const [includeTokenInCurl, setIncludeTokenInCurl] = useState(false);
   const [endpointQuery, setEndpointQuery] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -350,25 +392,51 @@ export const OpenApiViewer = ({ document }: OpenApiViewerProps) => {
     );
   }, [doc.operations, endpointQuery]);
 
+  const observedIds = useMemo(
+    () => [
+      ...(doc.auth ? ["autenticacion"] : []),
+      ...filteredOperations.map((operation) => operation.id),
+    ],
+    [doc.auth, filteredOperations],
+  );
+
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
-    const ids = [
-      ...(doc.auth ? ["autenticacion"] : []),
-      ...doc.operations.map((operation) => operation.id),
-    ];
+    const visibleIds = new Set<string>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries.find((entry) => entry.isIntersecting);
-        if (visible) setActiveId(visible.target.id);
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            visibleIds.add(entry.target.id);
+          } else {
+            visibleIds.delete(entry.target.id);
+          }
+        }
+        if (visibleIds.size === 0) return;
+
+        let topMostId: string | null = null;
+        let smallestTop = Number.POSITIVE_INFINITY;
+        for (const id of visibleIds) {
+          const el = globalThis.document.getElementById(id);
+          if (!el) continue;
+          const { top } = el.getBoundingClientRect();
+          if (top < smallestTop) {
+            smallestTop = top;
+            topMostId = id;
+          }
+        }
+        if (topMostId) {
+          setActiveId(topMostId);
+        }
       },
       { rootMargin: "-80px 0px -65% 0px" },
     );
-    for (const id of ids) {
+    for (const id of observedIds) {
       const node = globalThis.document.getElementById(id);
       if (node) observer.observe(node);
     }
     return () => observer.disconnect();
-  }, [doc]);
+  }, [observedIds]);
 
   const navLink = (active: boolean) =>
     `flex shrink-0 items-center gap-2 rounded-[var(--radius-2)] px-3 py-2 text-xs transition lg:w-full ${
@@ -494,8 +562,8 @@ export const OpenApiViewer = ({ document }: OpenApiViewerProps) => {
                   />
                 </label>
                 <p className="text-xs text-[var(--text-muted)]">
-                  El token solo vive en esta pantalla. Copia el cURL y ejecútalo
-                  en tu terminal.
+                  El token solo vive en esta pantalla. Por defecto los ejemplos usan{" "}
+                  <code className="font-mono">$ACCESS_TOKEN</code> para evitar exponer secretos al copiar.
                 </p>
               </div>
             ) : null}
@@ -507,6 +575,8 @@ export const OpenApiViewer = ({ document }: OpenApiViewerProps) => {
             key={operation.id}
             operation={operation}
             token={token}
+            includeTokenInCurl={includeTokenInCurl}
+            onToggleIncludeToken={setIncludeTokenInCurl}
           />
         ))}
       </article>

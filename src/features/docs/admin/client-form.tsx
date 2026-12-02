@@ -4,9 +4,10 @@ import type { DocsClient } from "../api/types";
 
 type ClientFormProps = {
   readonly onCreated: (client: DocsClient) => void;
+  readonly onSubmitting?: () => void;
 };
 
-export const ClientForm = ({ onCreated }: ClientFormProps) => {
+export const ClientForm = ({ onCreated, onSubmitting }: ClientFormProps) => {
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -22,6 +23,7 @@ export const ClientForm = ({ onCreated }: ClientFormProps) => {
       return;
     }
 
+    onSubmitting?.();
     setSubmitting(true);
     try {
       const created = await createAdminClient({

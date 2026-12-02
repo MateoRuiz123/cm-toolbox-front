@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { useAccess } from "@/shared/auth/access-context";
+import { useCopyToClipboard } from "@/shared/lib/use-copy-to-clipboard";
 import { SmoothTitleAccent } from "@/shared/ui/smoothui";
 import {
   DocsApiError,
@@ -11,6 +13,8 @@ import {
 import type { DocsClient, DocsClientStatus } from "../api/types";
 import { ClientForm } from "./client-form";
 import { Skeleton, SkeletonRegion } from "@/shared/ui/skeleton";
+
+const PAGE_SIZE = 25;
 
 const STATUS_LABEL: Record<DocsClientStatus, string> = {
   pending: "pendiente",
@@ -43,6 +47,109 @@ const extractExpiresAtLabel = (url: string | null): string | null => {
 
 type ClientStatusFilter = "all" | DocsClientStatus;
 
+const ConfirmDisableClientModal = ({
+  client,
+  submitting,
+  onCancel,
+  onConfirm,
+}: {
+  readonly client: DocsClient;
+  readonly submitting: boolean;
+  readonly onCancel: () => void;
+  readonly onConfirm: () => void;
+}) => {
+  const dialogRef = useRef<HTMLElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    cancelButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (!submitting) onCancel();
+        return;
+      }
+      if (event.key === "Tab" && dialogRef.current) {
+        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    globalThis.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      globalThis.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onCancel, submitting]);
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="disable-client-modal-title"
+      aria-describedby="disable-client-modal-desc"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 animate-modal-backdrop"
+      onMouseDown={(event) => {
+        if (event.currentTarget === event.target && !submitting) {
+          onCancel();
+        }
+      }}
+    >
+      <section
+        ref={dialogRef}
+        style={{ boxShadow: "var(--shadow-24)" }}
+        className="surface w-full max-w-md rounded-[var(--radius-2)] border border-[var(--border-default)] bg-[var(--surface-card)] p-6 animate-modal-dialog"
+      >
+        <h2
+          id="disable-client-modal-title"
+          className="text-base font-bold text-[var(--text-body)]"
+        >
+          {`¿Deshabilitar a ${client.name}?`}
+        </h2>
+        <p
+          id="disable-client-modal-desc"
+          className="mt-2 text-sm leading-relaxed text-[var(--text-muted)]"
+        >
+          Perderá el acceso a la documentación al instante. Podrás habilitarlo de nuevo.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button
+            ref={cancelButtonRef}
+            type="button"
+            disabled={submitting}
+            onClick={onCancel}
+            className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-4 py-1.5 text-xs font-semibold text-[var(--text-body)] hover:bg-[var(--surface-sunken)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onConfirm}
+            className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--state-error)] bg-[var(--alert-error-bg)] px-4 py-1.5 text-xs font-bold text-[var(--state-error)] transition hover:bg-[var(--state-error)] hover:text-[var(--color-primary-contrast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] disabled:opacity-50"
+          >
+            {submitting ? "Deshabilitando…" : "Deshabilitar cliente"}
+          </button>
+        </div>
+      </section>
+    </div>,
+    document.body,
+  );
+};
+
 export const ClientsPage = () => {
   const { isSuperAdmin, canPerformAction } = useAccess();
   const canManage = isSuperAdmin || canPerformAction("docs", "manage");
@@ -51,11 +158,29 @@ export const ClientsPage = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<ClientStatusFilter>("all");
+  const [page, setPage] = useState(1);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [emailStatusNote, setEmailStatusNote] = useState<string | null>(null);
   const [activationUrl, setActivationUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [pendingDisableClient, setPendingDisableClient] =
+    useState<DocsClient | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const {
+    copied,
+    failed: copyFailed,
+    copy: copyActivationUrl,
+    reset: resetCopy,
+  } = useCopyToClipboard();
+
+  useEffect(() => {
+    return () => {
+      resetCopy();
+      setActivationUrl(null);
+      setStatusMessage(null);
+      setEmailStatusNote(null);
+    };
+  }, [resetCopy]);
 
   const loadClients = useCallback(async () => {
     setLoading(true);
@@ -93,6 +218,14 @@ export const ClientsPage = () => {
     });
   }, [clients, searchQuery, statusFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredClients.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const startIdx = (currentPage - 1) * PAGE_SIZE;
+  const paginatedClients = useMemo(
+    () => filteredClients.slice(startIdx, startIdx + PAGE_SIZE),
+    [filteredClients, startIdx],
+  );
+
   const expiresAtLabel = useMemo(
     () => extractExpiresAtLabel(activationUrl),
     [activationUrl],
@@ -108,6 +241,13 @@ export const ClientsPage = () => {
     );
   }
 
+  const clearActivationBanner = () => {
+    setStatusMessage(null);
+    setEmailStatusNote(null);
+    setActivationUrl(null);
+    resetCopy();
+  };
+
   const handleCreated = (created: DocsClient) => {
     setStatusMessage(
       "Se envió el enlace para que el cliente cree su contraseña.",
@@ -120,15 +260,13 @@ export const ClientsPage = () => {
           : null,
     );
     setActivationUrl(created.activationUrl ?? null);
-    setCopied(false);
+    resetCopy();
     void loadClients();
   };
 
   const handleResend = async (client: DocsClient) => {
     setError(null);
-    setStatusMessage(null);
-    setEmailStatusNote(null);
-    setCopied(false);
+    clearActivationBanner();
     try {
       const res = await resendClientActivation(client.id);
       setStatusMessage(
@@ -150,11 +288,15 @@ export const ClientsPage = () => {
     }
   };
 
-  const handleToggleStatus = async (client: DocsClient) => {
+  const applyClientStatus = async (
+    client: DocsClient,
+    nextStatus: "active" | "disabled",
+  ) => {
     setError(null);
-    const nextStatus = client.status === "disabled" ? "active" : "disabled";
+    setUpdatingStatus(true);
     try {
       await updateAdminClientStatus(client.id, nextStatus);
+      setPendingDisableClient(null);
       await loadClients();
     } catch (err) {
       setError(
@@ -162,17 +304,22 @@ export const ClientsPage = () => {
           ? err.message
           : "No fue posible cambiar el estado del cliente.",
       );
+    } finally {
+      setUpdatingStatus(false);
     }
+  };
+
+  const handleToggleStatus = (client: DocsClient) => {
+    if (client.status !== "disabled") {
+      setPendingDisableClient(client);
+      return;
+    }
+    void applyClientStatus(client, "active");
   };
 
   const handleCopyUrl = async () => {
     if (!activationUrl) return;
-    try {
-      await navigator.clipboard.writeText(activationUrl);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
+    await copyActivationUrl(activationUrl);
   };
 
   return (
@@ -208,7 +355,7 @@ export const ClientsPage = () => {
         </p>
       </header>
 
-      <ClientForm onCreated={handleCreated} />
+      <ClientForm onCreated={handleCreated} onSubmitting={clearActivationBanner} />
 
       {statusMessage ? (
         <div
@@ -237,7 +384,11 @@ export const ClientsPage = () => {
                   onClick={() => void handleCopyUrl()}
                   className="cursor-pointer rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-body)] hover:border-[var(--color-primary)]"
                 >
-                  {copied ? "Copiado" : "Copiar enlace"}
+                  {copied
+                    ? "Copiado"
+                    : copyFailed
+                      ? "No se pudo copiar"
+                      : "Copiar enlace"}
                 </button>
               </div>
             </div>
@@ -268,7 +419,10 @@ export const ClientsPage = () => {
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setPage(1);
+                }}
                 placeholder="Buscar por NIT, nombre o correo..."
                 aria-label="Buscar clientes"
                 className="w-full rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-3.5 py-1.5 text-xs text-[var(--text-body)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] sm:w-64"
@@ -289,7 +443,10 @@ export const ClientsPage = () => {
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setStatusFilter(value)}
+                    onClick={() => {
+                      setStatusFilter(value);
+                      setPage(1);
+                    }}
                     className={`cursor-pointer rounded-[var(--radius-pill)] px-2.5 py-1 text-[11px] font-semibold transition ${
                       statusFilter === value
                         ? "bg-[var(--color-primary)] text-[var(--color-primary-contrast)]"
@@ -330,7 +487,8 @@ export const ClientsPage = () => {
             No se encontraron clientes con ese criterio.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-[var(--radius-3)] border border-[var(--border-default)] bg-[var(--surface-card)]">
+          <>
+            <div className="overflow-x-auto rounded-[var(--radius-3)] border border-[var(--border-default)] bg-[var(--surface-card)]">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[var(--border-default)] bg-[var(--surface-sunken)] text-xs uppercase text-[var(--text-muted)]">
                 <tr>
@@ -342,7 +500,7 @@ export const ClientsPage = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-default)]">
-                {filteredClients.map((client) => (
+                {paginatedClients.map((client) => (
                   <tr key={client.id}>
                     <td className="px-4 py-3 font-mono text-xs text-[var(--text-body)]">
                       {client.id}
@@ -371,7 +529,7 @@ export const ClientsPage = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleToggleStatus(client)}
+                          onClick={() => handleToggleStatus(client)}
                           className="cursor-pointer rounded-[var(--radius-1)] border border-[var(--border-default)] px-2.5 py-1 text-xs font-medium text-[var(--text-body)] hover:border-[var(--color-primary)]"
                         >
                           {client.status === "disabled"
@@ -385,8 +543,46 @@ export const ClientsPage = () => {
               </tbody>
             </table>
           </div>
+          {filteredClients.length > PAGE_SIZE ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+              <span>
+                {`Mostrando ${startIdx + 1}–${Math.min(startIdx + PAGE_SIZE, filteredClients.length)} de ${filteredClients.length}`}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                  className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-3 py-1 font-semibold text-[var(--text-body)] hover:border-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Anterior
+                </button>
+                <span>{`Página ${currentPage} de ${totalPages}`}</span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() =>
+                    setPage((prev) => Math.min(totalPages, prev + 1))
+                  }
+                  className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-3 py-1 font-semibold text-[var(--text-body)] hover:border-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Siguiente
+                </button>
+              </div>
+            </div>
+          ) : null}
+          </>
         )}
       </section>
+
+      {pendingDisableClient ? (
+        <ConfirmDisableClientModal
+          client={pendingDisableClient}
+          submitting={updatingStatus}
+          onCancel={() => setPendingDisableClient(null)}
+          onConfirm={() => void applyClientStatus(pendingDisableClient, "disabled")}
+        />
+      ) : null}
     </div>
   );
 };

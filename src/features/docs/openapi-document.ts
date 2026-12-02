@@ -364,7 +364,7 @@ const buildCurl = (input: {
   if (input.basic) {
     lines.push("--header 'Authorization: Basic <credenciales_base64>'");
   }
-  if (input.bearer) lines.push("--header 'Authorization: Bearer <token>'");
+  if (input.bearer) lines.push('--header "Authorization: Bearer $ACCESS_TOKEN"');
   if (input.mime) lines.push(`--header 'Content-Type: ${input.mime}'`);
   if (
     input.mime === "application/x-www-form-urlencoded" &&
@@ -543,9 +543,9 @@ const authView = (
   return {
     description: tokenOperation
       ? "Obtén un token con client credentials y envíalo como Bearer en el resto de operaciones."
-      : "Las operaciones protegidas exigen Authorization: Bearer <token>.",
+      : 'Las operaciones protegidas exigen Authorization: Bearer $ACCESS_TOKEN.',
     curl: tokenOperation?.curl ?? null,
-    bearerHint: hasBearer ? "Authorization: Bearer <token>" : null,
+    bearerHint: hasBearer ? "Authorization: Bearer $ACCESS_TOKEN" : null,
   };
 };
 
@@ -583,9 +583,22 @@ export const buildOpenApiDocument = (
   };
 };
 
-/** Sustituye el placeholder del cURL cuando hay un token en memoria. */
-export const curlWithToken = (curl: string, token: string): string => {
+const escapeBashDoubleQuoted = (value: string): string =>
+  value.replace(/[\\"$`]/g, "\\$&");
+
+/**
+ * Antepone la declaración de `$ACCESS_TOKEN` al cURL.
+ * Nunca incrusta el token real salvo que el usuario active `includeToken` explícitamente.
+ */
+export const curlWithToken = (
+  curl: string,
+  token: string,
+  includeToken = false,
+): string => {
   const value = token.trim();
-  if (!value) return curl;
-  return curl.replaceAll("<token>", value);
+  const exportLine =
+    includeToken && value
+      ? `export ACCESS_TOKEN="${escapeBashDoubleQuoted(value)}"`
+      : 'export ACCESS_TOKEN="..."';
+  return `# Define tu token una vez\n${exportLine}\n\n${curl}`;
 };
