@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams, useSearchParams } from "react-router";
 import { useTransitionNavigate } from "@/shared/lib/use-transition-navigate";
+import { Skeleton, SkeletonRegion, SkeletonText } from "@/shared/ui/skeleton";
 import { TransitionLink } from "@/shared/ui/transition-link";
+import { EditApiForm } from "./admin/edit-api-form";
+import { PublishSpecForm } from "./admin/publish-spec-form";
 import {
   deleteAdminApi,
   DocsApiError,
@@ -11,12 +14,15 @@ import {
 } from "./api/docs-api";
 import type { DocsSpecVersion } from "./api/types";
 import { DocsEmptyState } from "./empty-state";
-import { downloadOpenApiMarkdown } from "./export-openapi-docs";
+import {
+  downloadOpenApiJson,
+  downloadOpenApiMarkdown,
+  downloadOpenApiYaml,
+  downloadPostmanCollection,
+} from "./export-openapi-docs";
 import { ExportPdfModal } from "./export-pdf-modal";
+import { OpenApiChangelogPanel } from "./openapi-changelog-panel";
 import { OpenApiViewer } from "./openapi-viewer";
-import { EditApiForm } from "./admin/edit-api-form";
-import { PublishSpecForm } from "./admin/publish-spec-form";
-import { Skeleton, SkeletonRegion, SkeletonText } from "@/shared/ui/skeleton";
 
 const API_ID_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -264,12 +270,12 @@ const ManageApiModal = ({
                 anterior en un clic.
               </p>
               {loadingVersions ? (
-                <SkeletonRegion
-                  label="Cargando versiones…"
-                  className="space-y-2"
-                >
+                <SkeletonRegion label="Cargando versiones…" className="space-y-2">
                   {[0, 1, 2].map((row) => (
-                    <Skeleton key={row} className="h-12 w-full rounded-[var(--radius-2)]" />
+                    <Skeleton
+                      key={row}
+                      className="h-12 w-full rounded-[var(--radius-2)]"
+                    />
                   ))}
                 </SkeletonRegion>
               ) : versions.length === 0 ? (
@@ -336,13 +342,23 @@ export const DocsViewerPage = ({
   onUnauthorized,
 }: DocsViewerPageProps) => {
   const { apiId = "" } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedVersion = searchParams.get("v")?.trim() || undefined;
   const validId = API_ID_SLUG.test(apiId);
+
   const [doc, setDoc] = useState<unknown>(null);
+  const [versions, setVersions] = useState<readonly DocsSpecVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [versionHint, setVersionHint] = useState<string | null>(null);
   const [showPdfModal, setShowPdfModal] = useState(false);
   const [showManageModal, setShowManageModal] = useState(false);
+  const [showVersionsMenu, setShowVersionsMenu] = useState(false);
+  const [showDownloadsMenu, setShowDownloadsMenu] = useState(false);
+  const [showChangelog, setShowChangelog] = useState(false);
+
+  const versionsMenuRef = useRef<HTMLDivElement>(null);
+  const downloadsMenuRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     if (!validId) {
@@ -353,7 +369,7 @@ export const DocsViewerPage = ({
     setLoading(true);
     setError(null);
     try {
-      const openapi = await fetchOpenApi(apiId);
+      const openapi = await fetchOpenApi(apiId, { version: requestedVersion });
       setDoc(openapi);
     } catch (e) {
       if (e instanceof DocsApiError && e.status === 401 && onUnauthorized) {
@@ -369,24 +385,260 @@ export const DocsViewerPage = ({
     } finally {
       setLoading(false);
     }
-  }, [apiId, onUnauthorized, validId]);
+  }, [apiId, onUnauthorized, requestedVersion, validId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!validId) return;
+    const controller = new AbortController();
+    void fetchApiVersions(apiId, controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setVersions(list);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setVersions([]);
+        }
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [apiId, validId]);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (
+        versionsMenuRef.current &&
+        target &&
+        !versionsMenuRef.current.contains(target)
+      ) {
+        setShowVersionsMenu(false);
+      }
+      if (
+        downloadsMenuRef.current &&
+        target &&
+        !downloadsMenuRef.current.contains(target)
+      ) {
+        setShowDownloadsMenu(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowVersionsMenu(false);
+        setShowDownloadsMenu(false);
+      }
+    };
+    globalThis.addEventListener("mousedown", handleOutsideClick);
+    globalThis.addEventListener("keydown", handleEscape);
+    return () => {
+      globalThis.removeEventListener("mousedown", handleOutsideClick);
+      globalThis.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
   const canAdministerApi = canManage || showPublish;
+  const specVersionFromDoc =
+    doc &&
+    typeof doc === "object" &&
+    "info" in doc &&
+    typeof (doc as { info?: { version?: unknown } }).info?.version === "string"
+      ? (doc as { info: { version: string } }).info.version
+      : "";
+  const activeVersionLabel =
+    requestedVersion ?? versions[0]?.version ?? specVersionFromDoc;
+
+  const handleSelectVersion = (version: string, isLatest: boolean) => {
+    setShowVersionsMenu(false);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (isLatest) {
+        next.delete("v");
+      } else {
+        next.set("v", version);
+      }
+      return next;
+    });
+  };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <div className="mb-6">
+    <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <TransitionLink
           to={basePath}
           className="text-sm font-medium text-[var(--color-primary)] hover:underline"
         >
           Volver al catálogo
         </TransitionLink>
+
+        {!loading && !error && doc ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {versions.length > 0 ? (
+              <div ref={versionsMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-expanded={showVersionsMenu}
+                  aria-haspopup="menu"
+                  onClick={() => setShowVersionsMenu((prev) => !prev)}
+                  className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-body)] transition hover:border-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
+                >
+                  {activeVersionLabel
+                    ? `Versión ${activeVersionLabel} ▾`
+                    : "Versiones ▾"}
+                </button>
+                {showVersionsMenu ? (
+                  <div
+                    role="menu"
+                    aria-label="Seleccionar versión"
+                    style={{ boxShadow: "var(--shadow-panel)" }}
+                    className="absolute right-0 z-30 mt-2 w-64 rounded-[var(--radius-2)] border border-[var(--border-default)] bg-[var(--surface-card)] p-2"
+                  >
+                    <p className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Versiones
+                    </p>
+                    <div className="mt-1 space-y-1">
+                      {versions.map((v, idx) => {
+                        const selected = v.version === activeVersionLabel;
+                        return (
+                          <button
+                            key={v.version}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleSelectVersion(v.version, idx === 0)}
+                            className={`flex w-full cursor-pointer items-center justify-between rounded-[var(--radius-1)] px-2.5 py-1.5 text-left text-xs transition ${
+                              selected
+                                ? "bg-[var(--color-primary-soft)] font-bold text-[var(--color-primary)]"
+                                : "text-[var(--text-body)] hover:bg-[var(--surface-sunken)]"
+                            }`}
+                          >
+                            <span className="font-mono">{v.version}</span>
+                            <span className="text-[11px] text-[var(--text-muted)]">
+                              {idx === 0
+                                ? "actual"
+                                : new Date(v.updatedAt).toLocaleDateString(
+                                    "es-CO",
+                                  )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {versions.length >= 2 ? (
+                      <div className="mt-2 border-t border-[var(--border-default)] pt-2">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowVersionsMenu(false);
+                            setShowChangelog(true);
+                          }}
+                          className="w-full cursor-pointer rounded-[var(--radius-1)] px-2.5 py-1.5 text-left text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)]"
+                        >
+                          Comparar versiones
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div ref={downloadsMenuRef} className="relative">
+              <button
+                type="button"
+                aria-expanded={showDownloadsMenu}
+                aria-haspopup="menu"
+                onClick={() => setShowDownloadsMenu((prev) => !prev)}
+                className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-4 py-2 text-xs font-semibold text-[var(--text-body)] transition hover:border-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
+              >
+                Descargar ▾
+              </button>
+              {showDownloadsMenu ? (
+                <div
+                  role="menu"
+                  aria-label="Opciones de descarga"
+                  style={{ boxShadow: "var(--shadow-panel)" }}
+                  className="absolute right-0 z-30 mt-2 w-60 rounded-[var(--radius-2)] border border-[var(--border-default)] bg-[var(--surface-card)] p-1.5"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      downloadOpenApiJson(doc);
+                      setShowDownloadsMenu(false);
+                    }}
+                    className="w-full cursor-pointer rounded-[var(--radius-1)] px-3 py-2 text-left text-xs font-medium text-[var(--text-body)] hover:bg-[var(--surface-sunken)]"
+                  >
+                    Descargar OpenAPI (JSON)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      downloadOpenApiYaml(doc);
+                      setShowDownloadsMenu(false);
+                    }}
+                    className="w-full cursor-pointer rounded-[var(--radius-1)] px-3 py-2 text-left text-xs font-medium text-[var(--text-body)] hover:bg-[var(--surface-sunken)]"
+                  >
+                    Descargar OpenAPI (YAML)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      downloadPostmanCollection(doc);
+                      setShowDownloadsMenu(false);
+                    }}
+                    className="w-full cursor-pointer rounded-[var(--radius-1)] px-3 py-2 text-left text-xs font-medium text-[var(--text-body)] hover:bg-[var(--surface-sunken)]"
+                  >
+                    Colección Postman
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      downloadOpenApiMarkdown(doc);
+                      setShowDownloadsMenu(false);
+                    }}
+                    className="w-full cursor-pointer rounded-[var(--radius-1)] px-3 py-2 text-left text-xs font-medium text-[var(--text-body)] hover:bg-[var(--surface-sunken)]"
+                  >
+                    Descargar Markdown
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowPdfModal(true)}
+              className="cursor-pointer rounded-[var(--radius-pill)] bg-[var(--color-primary)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[var(--color-primary-contrast)] transition hover:bg-[var(--color-primary-hover)]"
+            >
+              Exportar PDF
+            </button>
+
+            {canAdministerApi ? (
+              <button
+                type="button"
+                onClick={() => setShowManageModal(true)}
+                className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-4 py-2 text-xs font-semibold text-[var(--text-body)] transition hover:border-[var(--color-primary)]"
+              >
+                Gestionar API
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
+
+      {versionHint ? (
+        <p className="mb-4 text-xs text-[var(--text-muted)]" role="status">
+          Versión publicada: {versionHint}
+        </p>
+      ) : null}
 
       {loading ? (
         <SkeletonRegion
@@ -410,38 +662,14 @@ export const DocsViewerPage = ({
 
       {!loading && !error && doc ? (
         <>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowPdfModal(true)}
-                className="cursor-pointer rounded-[var(--radius-pill)] bg-[var(--color-primary)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[var(--color-primary-contrast)] transition hover:bg-[var(--color-primary-hover)]"
-              >
-                Exportar PDF
-              </button>
-              <button
-                type="button"
-                onClick={() => downloadOpenApiMarkdown(doc)}
-                className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-4 py-2 text-xs font-semibold text-[var(--text-body)] transition hover:border-[var(--color-primary)]"
-              >
-                Descargar Markdown
-              </button>
-              {versionHint ? (
-                <p className="text-xs text-[var(--text-muted)]" role="status">
-                  Versión publicada: {versionHint}
-                </p>
-              ) : null}
-            </div>
-            {canAdministerApi ? (
-              <button
-                type="button"
-                onClick={() => setShowManageModal(true)}
-                className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-4 py-2 text-xs font-semibold text-[var(--text-body)] transition hover:border-[var(--color-primary)]"
-              >
-                Gestionar API
-              </button>
-            ) : null}
-          </div>
+          {showChangelog && versions.length >= 2 ? (
+            <OpenApiChangelogPanel
+              apiId={apiId}
+              versions={versions}
+              activeVersion={activeVersionLabel}
+              onClose={() => setShowChangelog(false)}
+            />
+          ) : null}
           <OpenApiViewer document={doc} />
           {showPdfModal ? (
             <ExportPdfModal
@@ -459,6 +687,9 @@ export const DocsViewerPage = ({
               onPublished={(version) => {
                 setVersionHint(version);
                 void load();
+                void fetchApiVersions(apiId)
+                  .then((list) => setVersions(list))
+                  .catch(() => undefined);
               }}
             />
           ) : null}

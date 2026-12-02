@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OpenApiViewer } from "../../../src/features/docs/openapi-viewer";
 
 const spec = {
@@ -82,7 +82,13 @@ const spec = {
 };
 
 describe("OpenApiViewer", () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    window.history.replaceState({}, "", "/");
+  });
+
   afterEach(() => {
+    window.history.replaceState({}, "", "/");
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -264,6 +270,95 @@ describe("OpenApiViewer", () => {
     expect(screen.getAllByText("/tarifas").length).toBeGreaterThan(0);
     expect(
       screen.queryByRole("link", { name: /\/guias\/\{codigoRemision\}/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("cambia entre tabs de lenguaje y recuerda la preferencia en sessionStorage", async () => {
+    const user = userEvent.setup();
+    render(<OpenApiViewer document={spec} />);
+
+    const pythonTabs = screen.getAllByRole("tab", { name: "Python" });
+    await user.click(pythonTabs[0]);
+
+    expect(
+      screen.getAllByRole("region", { name: "Código python" }).length,
+    ).toBeGreaterThan(0);
+    expect(sessionStorage.getItem("cm-toolbox:docs-snippet-lang")).toBe(
+      "python",
+    );
+  });
+
+  it("agrupa el nav por tags colapsables, filtra por tag/descripción y muestra badge Deprecado", async () => {
+    const user = userEvent.setup();
+    const taggedSpec = {
+      openapi: "3.0.3",
+      info: { title: "API Tagged", version: "1.0.0" },
+      paths: {
+        "/guias": {
+          post: {
+            tags: ["Guías"],
+            summary: "Crear guía",
+            description: "Endpoint principal de alta logistica",
+            responses: { "201": { description: "OK" } },
+          },
+        },
+        "/legacy": {
+          put: {
+            deprecated: true,
+            summary: "Operación vieja",
+            responses: { "200": { description: "OK" } },
+          },
+        },
+      },
+    };
+
+    render(<OpenApiViewer document={taggedSpec} />);
+
+    expect(screen.getByText("Deprecado")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Endpoint deprecado: evita usarlo/i),
+    ).toBeInTheDocument();
+
+    const guiasToggle = screen.getByRole("button", { name: /Guías/i });
+    expect(guiasToggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(guiasToggle);
+    expect(guiasToggle).toHaveAttribute("aria-expanded", "false");
+
+    await user.type(screen.getByLabelText("Filtrar endpoints"), "logistica");
+    expect(screen.getByRole("link", { name: /\/guias/i })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /\/legacy/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("colapsa operaciones por defecto cuando hay >15 y abre la indicada en el hash", () => {
+    const manyPaths: Record<string, unknown> = {};
+    for (let i = 1; i <= 18; i += 1) {
+      manyPaths[`/recursos/item-${i}`] = {
+        get: {
+          summary: `Consultar item ${i}`,
+          description: `Detalle exclusivo del recurso numero ${i}`,
+          responses: { "200": { description: "OK" } },
+        },
+      };
+    }
+
+    window.history.replaceState({}, "", "/#get-recursos-item-5");
+    render(
+      <OpenApiViewer
+        document={{
+          openapi: "3.0.3",
+          info: { title: "API Grande", version: "1.0.0" },
+          paths: manyPaths,
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText("Detalle exclusivo del recurso numero 5"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Detalle exclusivo del recurso numero 1"),
     ).not.toBeInTheDocument();
   });
 });

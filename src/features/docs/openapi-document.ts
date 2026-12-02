@@ -36,15 +36,26 @@ export type ErrorView = {
   readonly json: string | null;
 };
 
+export type QuerySample = {
+  readonly name: string;
+  readonly required: boolean;
+  readonly sample?: string;
+};
+
 export type OperationView = {
   readonly id: string;
   readonly method: string;
   readonly path: string;
   readonly summary: string;
   readonly description: string;
+  readonly tags: readonly string[];
+  readonly deprecated: boolean;
   readonly pathParams: readonly HeaderRow[];
   readonly queryParams: readonly HeaderRow[];
+  readonly querySamples: readonly QuerySample[];
   readonly headers: readonly HeaderRow[];
+  readonly bodyMime: string | null;
+  readonly bodyRawExample: unknown;
   readonly bodyExample: string | null;
   readonly bodySections: readonly FieldSection[];
   readonly successStatus: string | null;
@@ -54,6 +65,7 @@ export type OperationView = {
   readonly errors: readonly ErrorView[];
   readonly curl: string;
   readonly usesBearer: boolean;
+  readonly usesBasic: boolean;
 };
 
 export type AuthView = {
@@ -333,33 +345,40 @@ const usesBasic = (root: JsonRecord, operation: JsonRecord): boolean => {
   });
 };
 
-const buildCurl = (input: {
-  readonly serverUrl: string;
-  readonly method: string;
-  readonly path: string;
-  readonly queryParams: readonly {
-    readonly name: string;
-    readonly required: boolean;
-    readonly sample?: string;
-  }[];
-  readonly mime: string | null;
-  readonly example: unknown;
-  readonly bearer: boolean;
-  readonly basic: boolean;
-}): string => {
-  const queryEntries = input.queryParams
+export const resolveOperationUrl = (
+  serverUrl: string | null | undefined,
+  operation: Pick<OperationView, "path" | "querySamples">,
+): string => {
+  const queryEntries = operation.querySamples
     .filter((q) => q.required || q.sample !== undefined)
     .map(
       (q) =>
         `${encodeURIComponent(q.name)}=${encodeURIComponent(q.sample ?? `<${q.name}>`)}`,
     );
   const queryString = queryEntries.length > 0 ? `?${queryEntries.join("&")}` : "";
-  const resolvedPath = input.path.replaceAll(
+  const resolvedPath = operation.path.replaceAll(
     /\{([^}]+)\}/g,
     (_m, paramName: string) => `<${paramName}>`,
   );
+  return `${serverUrl ?? ""}${resolvedPath}${queryString}`;
+};
+
+const buildCurl = (input: {
+  readonly serverUrl: string;
+  readonly method: string;
+  readonly path: string;
+  readonly queryParams: readonly QuerySample[];
+  readonly mime: string | null;
+  readonly example: unknown;
+  readonly bearer: boolean;
+  readonly basic: boolean;
+}): string => {
+  const targetUrl = resolveOperationUrl(input.serverUrl, {
+    path: input.path,
+    querySamples: input.queryParams,
+  });
   const lines = [
-    `curl --location --request ${input.method.toUpperCase()} '${input.serverUrl}${resolvedPath}${queryString}'`,
+    `curl --location --request ${input.method.toUpperCase()} '${targetUrl}'`,
   ];
   if (input.basic) {
     lines.push("--header 'Authorization: Basic <credenciales_base64>'");
@@ -486,15 +505,32 @@ const operationView = (
   const responses = asRecord(operation.responses) ?? {};
   const successes = responseView(root, responses, true);
   const success = successes[0] ?? null;
+  const rawTags = Array.isArray(operation.tags)
+    ? operation.tags
+        .map((t) => asString(t)?.trim())
+        .filter((t): t is string => Boolean(t))
+    : [];
+  const tags = rawTags.length > 0 ? Array.from(new Set(rawTags)) : ["General"];
+  const querySamples: QuerySample[] = queryRaw.map((parameter) => ({
+    name: asString(parameter.name) ?? "param",
+    required: parameter.required === true,
+    sample: paramSample(parameter),
+  }));
+  const basic = usesBasic(root, operation);
   return {
     id: slug(method, path),
     method: method.toUpperCase(),
     path,
     summary: asString(operation.summary) ?? `${method.toUpperCase()} ${path}`,
     description: asString(operation.description) ?? "",
+    tags,
+    deprecated: operation.deprecated === true,
     pathParams,
     queryParams,
+    querySamples,
     headers,
+    bodyMime: body?.mime ?? null,
+    bodyRawExample: example,
     bodyExample: jsonText(example),
     bodySections: bodySchema
       ? sectionsFromSchema(root, bodySchema, "Nivel raíz", new Set())
@@ -512,17 +548,14 @@ const operationView = (
       serverUrl,
       method,
       path,
-      queryParams: queryRaw.map((parameter) => ({
-        name: asString(parameter.name) ?? "param",
-        required: parameter.required === true,
-        sample: paramSample(parameter),
-      })),
+      queryParams: querySamples,
       mime: body?.mime ?? null,
       example,
       bearer,
-      basic: usesBasic(root, operation),
+      basic,
     }),
     usesBearer: bearer,
+    usesBasic: basic,
   };
 };
 

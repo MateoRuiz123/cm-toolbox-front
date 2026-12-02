@@ -254,3 +254,13 @@ Detalle de capas: [back.md](./back.md).
 - [x] Runbook sección clientes + petición IAM
 - [x] Ningún botón Google en `/cliente/login`
 - [x] Empleado sigue entrando solo con Google al hub
+
+---
+
+## 13. Endurecimiento de sesión y UX clientes
+
+- **Estado `"error"` en `ensureClienteSession`:** ante fallo del IdP se limpia `initPromise` y `ClienteAuthGate` renderiza `"No pudimos verificar tu acceso"` con botón `Reintentar` sin expulsar al login.
+- **Validación `exp` y refresh proactivo:** `isJwtExpired(token, 30)` valida expiración antes de aceptar un token y `getClienteAccessToken()` deduplica `kc.updateToken(30)` antes de cada petición en `docs-api.ts`; si el refresh falla o el MS responde `401`, limpia sesión y redirige a `/cliente/login?reason=expired&returnTo=...`.
+- **Deep link seguro (`returnTo`):** sanitizado exclusivamente para rutas internas `/cliente/*` (bloquea open redirects y bucles a `/cliente/login`).
+- **Token en memoria (OIDC):** el access token de clientes en producción vive únicamente en memoria rehidratado por `check-sso` (PKCE S256); solo en bypass local (`AUTH_MODE=disabled`) usa `sessionStorage`. Tokens de activación consumidos se registran como hash SHA-256 en `sessionStorage`.
+- **Cierre de sesión interna y perfil:** `BlockInternalOnClienteDoor` ofrece `"Cerrar sesión interna y continuar"`; `ClientePerfilPage` comparte estado reactivo con `ClienteShell` vía `ClienteProfileProvider`, deshabilita `Guardar cambios` sin modificaciones, traduce `status` a badge y exige confirmación explícita al cambiar el correo.

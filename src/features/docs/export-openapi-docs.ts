@@ -1,3 +1,5 @@
+import { buildPostmanCollection } from "./export-postman";
+import { toYaml } from "./export-yaml";
 import { openApiToMarkdown } from "./openapi-to-markdown";
 
 const slugFileName = (title: string, ext: string): string => {
@@ -23,22 +25,61 @@ const triggerDownload = (blob: Blob, fileName: string): void => {
   URL.revokeObjectURL(url);
 };
 
+const resolveTitle = (document: unknown, titleHint?: string): string =>
+  titleHint ??
+  (typeof document === "object" &&
+  document !== null &&
+  "info" in document &&
+  typeof (document as { info?: { title?: unknown } }).info?.title === "string"
+    ? (document as { info: { title: string } }).info.title
+    : "api_documentacion");
+
 /** Descarga Markdown al estilo `api_documentacion.md`. */
 export const downloadOpenApiMarkdown = (
   document: unknown,
   titleHint?: string,
 ): void => {
   const markdown = openApiToMarkdown(document);
-  const title =
-    titleHint ??
-    (typeof document === "object" &&
-    document !== null &&
-    "info" in document &&
-    typeof (document as { info?: { title?: unknown } }).info?.title === "string"
-      ? (document as { info: { title: string } }).info.title
-      : "api_documentacion");
   triggerDownload(
     new Blob([markdown], { type: "text/markdown;charset=utf-8" }),
-    slugFileName(title, "md"),
+    slugFileName(resolveTitle(document, titleHint), "md"),
+  );
+};
+
+/** Descarga especificación OpenAPI en JSON. */
+export const downloadOpenApiJson = (
+  document: unknown,
+  titleHint?: string,
+): void => {
+  const json = JSON.stringify(document, null, 2);
+  triggerDownload(
+    new Blob([json], { type: "application/json;charset=utf-8" }),
+    slugFileName(resolveTitle(document, titleHint), "openapi.json"),
+  );
+};
+
+/** Descarga especificación OpenAPI en YAML. */
+export const downloadOpenApiYaml = (
+  document: unknown,
+  titleHint?: string,
+): void => {
+  const yaml = toYaml(document);
+  triggerDownload(
+    new Blob([yaml], { type: "application/yaml;charset=utf-8" }),
+    slugFileName(resolveTitle(document, titleHint), "openapi.yaml"),
+  );
+};
+
+/** Descarga colección Postman v2.1 generada desde el spec OpenAPI. */
+export const downloadPostmanCollection = (
+  document: unknown,
+  titleHint?: string,
+): void => {
+  const collection = buildPostmanCollection(document);
+  triggerDownload(
+    new Blob([JSON.stringify(collection, null, 2)], {
+      type: "application/json;charset=utf-8",
+    }),
+    slugFileName(resolveTitle(document, titleHint), "postman_collection.json"),
   );
 };

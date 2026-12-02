@@ -131,12 +131,26 @@ export const fetchApiDetail = async (
   return body.data;
 };
 
+export type FetchOpenApiOptions = {
+  readonly signal?: AbortSignal;
+  readonly version?: string;
+};
+
 export const fetchOpenApi = async (
   apiId: string,
-  signal?: AbortSignal,
+  signalOrOptions?: AbortSignal | FetchOpenApiOptions,
 ): Promise<unknown> => {
+  const signal =
+    signalOrOptions && "aborted" in signalOrOptions
+      ? signalOrOptions
+      : signalOrOptions?.signal;
+  const version =
+    signalOrOptions && !("aborted" in signalOrOptions)
+      ? signalOrOptions.version?.trim()
+      : undefined;
+  const versionQuery = version ? `?version=${encodeURIComponent(version)}` : "";
   const res = await fetch(
-    `${API_BASE}/apis/${encodeURIComponent(apiId)}/openapi`,
+    `${API_BASE}/apis/${encodeURIComponent(apiId)}/openapi${versionQuery}`,
     {
       headers: await authHeaders({ includeManageBypass: true }),
       signal: withTimeout(OPENAPI_TIMEOUT_MS, signal),

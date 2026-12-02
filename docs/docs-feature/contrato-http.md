@@ -136,7 +136,12 @@ Nota: el front **no debe** depender de `audiences` para autorizar; es informativ
 | Campo | Valor |
 | --- | --- |
 | Auth | Bearer |
+| Query opcional | `version` (ej. `?version=1.2.0`) para consultar una versión histórica |
 | Timeout cliente sugerido | 30 s |
+
+> **Nota de ajuste en `cm-docs-ms` (selector de versiones y changelog):**
+> - `GET /v1/apis/:apiId/versions` **ya permite lectura a tokens cliente (`client:*`)** cuando tienen audiencia sobre el API (`DocsRouter.ts`).
+> - Falta habilitar el query param opcional `?version=<semver>` en `GET /v1/apis/:apiId/openapi` (reutilizando `SpecRepository.readVersion`) para que el selector de versión y el comparador de changelog carguen specs anteriores desde el navegador. Mientras tanto, el front envía `?version=` y la versión vigente carga sin bloqueos.
 
 #### Respuesta 200 (JSON)
 

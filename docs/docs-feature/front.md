@@ -363,3 +363,13 @@ No implementar correo ni editor WYSIWYG.
 3. ¿Orden exacto de cards en el hub?
 4. ¿Fase C: ¿ocultar admin sin claim o mostrar y fallar con 403?
 5. Fase clientes: ¿username canónico = NIT o email? (IAM)
+
+---
+
+## 18. Evolución del visor `/docs` (actualización reciente)
+
+- **Layout 3 zonas en desktop:** navegación lateral agrupada por `tags` OpenAPI (colapsables con estado persistido en `sessionStorage`), contrato central (descripción y tablas de parámetros/campos responsivas como cards en `< md`) y panel derecho `sticky` con ejemplos de petición y respuestas.
+- **Snippets multi-lenguaje:** tabs para `cURL`, `JavaScript (fetch)`, `Python (requests)`, `C# (HttpClient)` y `Java (HttpClient)` desde generadores puros en `src/features/docs/snippets/`, con `$ACCESS_TOKEN` por defecto (checkbox opt-in solo en cURL) y preferencia guardada en `sessionStorage`.
+- **Descargas:** menú `Descargar` con OpenAPI JSON, OpenAPI YAML (`toYaml`), Colección Postman v2.1 (`{{baseUrl}}` / `{{accessToken}}`) y Markdown, además de `Exportar PDF`.
+- **Versiones, `deprecated` y changelog:** selector de versión con enlace por `?v=X.Y.Z`, badge `Deprecado` con aviso por endpoint y comparador visual entre dos versiones calculado en front (`diffOpenApiSpecs`).
+- **Acordeón y búsqueda:** filtro por ruta, método, resumen, descripción y `tags`. Para especificaciones con más de 15 operaciones las tarjetas inician colapsadas (montando su contenido bajo demanda) y se expanden automáticamente al coincidir con el hash `#id`.
