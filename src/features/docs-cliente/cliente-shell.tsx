@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { ThemeToggle } from "@/shared/ui/theme-toggle";
 import { fetchClienteProfile } from "../docs/api/docs-api";
 import type { DocsClient } from "../docs/api/types";
+import { useClienteProfile } from "./cliente-profile-context";
 
 type ClienteShellProps = {
   readonly children: ReactNode;
@@ -10,40 +11,29 @@ type ClienteShellProps = {
 };
 
 export const ClienteShell = ({ children, onLogout }: ClienteShellProps) => {
-  const [profile, setProfile] = useState<DocsClient | null>(null);
+  const profileCtx = useClienteProfile();
+  const [standaloneProfile, setStandaloneProfile] = useState<DocsClient | null>(
+    null,
+  );
 
   useEffect(() => {
-    if (!onLogout) {
+    if (profileCtx || !onLogout) {
       return;
     }
     const controller = new AbortController();
     void fetchClienteProfile(controller.signal)
       .then((data) => {
-        setProfile(data);
+        setStandaloneProfile(data);
       })
       .catch(() => {
-        setProfile(null);
+        setStandaloneProfile(null);
       });
     return () => {
       controller.abort();
     };
-  }, [onLogout]);
+  }, [onLogout, profileCtx]);
 
-  useEffect(() => {
-    const handleProfileUpdate = (event: Event) => {
-      const custom = event as CustomEvent<DocsClient>;
-      if (custom.detail) {
-        setProfile(custom.detail);
-      }
-    };
-    globalThis.addEventListener("cliente-profile-updated", handleProfileUpdate);
-    return () => {
-      globalThis.removeEventListener(
-        "cliente-profile-updated",
-        handleProfileUpdate,
-      );
-    };
-  }, []);
+  const profile = profileCtx ? profileCtx.profile : standaloneProfile;
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--surface-app)] text-[var(--text-body)]">

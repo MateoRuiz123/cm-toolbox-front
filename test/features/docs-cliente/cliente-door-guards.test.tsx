@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,9 +15,13 @@ describe("cliente door guards (CA-C04)", () => {
     vi.restoreAllMocks();
   });
 
-  it("bloquea sesión interna en /cliente sin token cliente (sin bypass)", () => {
+  it("bloquea sesión interna en /cliente sin token cliente y permite cerrarla para continuar", async () => {
+    const user = userEvent.setup();
     vi.spyOn(authBypass, "esAuthBypassActivo").mockReturnValue(false);
     vi.spyOn(internalToken, "obtenerToken").mockReturnValue("jwt-interno");
+    const limpiarSpy = vi
+      .spyOn(internalToken, "limpiarToken")
+      .mockImplementation(() => undefined);
     vi.spyOn(clienteToken, "obtenerTokenCliente").mockReturnValue(null);
 
     render(
@@ -30,7 +35,17 @@ describe("cliente door guards (CA-C04)", () => {
     expect(
       screen.getByRole("heading", { name: /acceso solo para clientes/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Hay una sesión corporativa abierta en este navegador\./i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/ventana privada/i)).not.toBeInTheDocument();
     expect(screen.queryByText("contenido cliente")).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Cerrar sesión interna y continuar/i }),
+    );
+    expect(limpiarSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("contenido cliente")).toBeInTheDocument();
   });
 
   it("permite /cliente con sesión interna cuando el bypass local está activo", () => {

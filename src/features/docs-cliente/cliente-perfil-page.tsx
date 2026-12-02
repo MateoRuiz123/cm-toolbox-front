@@ -1,87 +1,120 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { SmoothTitleAccent } from "@/shared/ui/smoothui";
 import { esAuthBypassActivo } from "@/shared/auth/auth-bypass";
+import { Skeleton, SkeletonRegion } from "@/shared/ui/skeleton";
+import { SmoothTitleAccent } from "@/shared/ui/smoothui";
 import {
   DocsApiError,
   fetchClienteProfile,
   updateClienteProfile,
 } from "../docs/api/docs-api";
-import type { DocsClient } from "../docs/api/types";
+import type { DocsClient, DocsClientStatus } from "../docs/api/types";
 import { resetPasswordCliente } from "./auth/cliente-session";
-import { Skeleton, SkeletonRegion } from "@/shared/ui/skeleton";
+import { useClienteProfile } from "./cliente-profile-context";
 
 type ClientePerfilPageProps = {
   readonly onUnauthorized?: () => void;
 };
 
+const STATUS_LABELS: Readonly<Record<DocsClientStatus, string>> = {
+  active: "Activo",
+  disabled: "Deshabilitado",
+  pending: "Pendiente",
+};
+
+const STATUS_BADGE_CLASSES: Readonly<Record<DocsClientStatus, string>> = {
+  active:
+    "bg-[color-mix(in_srgb,var(--state-success)_16%,transparent)] text-[var(--state-success)]",
+  disabled: "bg-[var(--alert-error-bg)] text-[var(--state-error)]",
+  pending:
+    "bg-[color-mix(in_srgb,var(--state-warning)_18%,transparent)] text-[var(--state-warning)]",
+};
+
 export const ClientePerfilPage = ({
   onUnauthorized,
 }: ClientePerfilPageProps) => {
-  const [profile, setProfile] = useState<DocsClient | null>(null);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(true);
+  const profileCtx = useClienteProfile();
+  const [standaloneProfile, setStandaloneProfile] = useState<DocsClient | null>(
+    null,
+  );
+  const [standaloneLoading, setStandaloneLoading] = useState(!profileCtx);
+  const [standaloneError, setStandaloneError] = useState<string | null>(null);
+
+  const [draftName, setDraftName] = useState<string | null>(null);
+  const [draftEmail, setDraftEmail] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [confirmingEmailChange, setConfirmingEmailChange] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   useEffect(() => {
+    if (profileCtx) return;
     const controller = new AbortController();
     void fetchClienteProfile(controller.signal)
       .then((data) => {
-        setProfile(data);
-        setName(data.name);
-        setEmail(data.email);
-        setLoading(false);
+        if (controller.signal.aborted) return;
+        setStandaloneProfile(data);
+        setStandaloneLoading(false);
       })
       .catch((err: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
+        if (controller.signal.aborted) return;
         if (err instanceof DocsApiError && err.status === 401) {
           onUnauthorized?.();
           return;
         }
-        setError(
+        setStandaloneError(
           err instanceof DocsApiError
             ? err.message
             : "No pudimos cargar tu perfil.",
         );
-        setLoading(false);
+        setStandaloneLoading(false);
       });
     return () => {
       controller.abort();
     };
-  }, [onUnauthorized]);
+  }, [onUnauthorized, profileCtx]);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSuccess(null);
-    if (!name.trim() || !email.trim()) {
-      setError("Nombre y correo son obligatorios.");
+  const profile = profileCtx ? profileCtx.profile : standaloneProfile;
+  const loading = profileCtx ? profileCtx.loading : standaloneLoading;
+  const loadError = profileCtx ? profileCtx.error : standaloneError;
+
+  const name = draftName ?? profile?.name ?? "";
+  const email = draftEmail ?? profile?.email ?? "";
+  const trimmedName = name.trim();
+  const trimmedEmail = email.trim();
+
+  const isDirty = Boolean(
+    profile && (trimmedName !== profile.name || trimmedEmail !== profile.email),
+  );
+  const emailChanged = Boolean(profile && trimmedEmail !== profile.email);
+
+  const persistProfile = async () => {
+    if (!trimmedName || !trimmedEmail) {
+      setFormError("Nombre y correo son obligatorios.");
       return;
     }
     setSaving(true);
+    setFormError(null);
     try {
       const updated = await updateClienteProfile({
-        name: name.trim(),
-        email: email.trim(),
+        name: trimmedName,
+        email: trimmedEmail,
       });
-      setProfile(updated);
-      setName(updated.name);
-      setEmail(updated.email);
+      if (profileCtx) {
+        profileCtx.setProfile(updated);
+      } else {
+        setStandaloneProfile(updated);
+      }
+      setDraftName(null);
+      setDraftEmail(null);
+      setConfirmingEmailChange(false);
       setSuccess("Perfil actualizado.");
-      globalThis.dispatchEvent(
-        new CustomEvent("cliente-profile-updated", { detail: updated }),
-      );
     } catch (err) {
       if (err instanceof DocsApiError && err.status === 401) {
         onUnauthorized?.();
         return;
       }
-      setError(
+      setFormError(
         err instanceof DocsApiError
           ? err.message
           : "No pudimos guardar los cambios del perfil.",
@@ -89,6 +122,33 @@ export const ClientePerfilPage = ({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setSuccess(null);
+    if (!isDirty) return;
+
+    if (!trimmedName || !trimmedEmail) {
+      setFormError("Nombre y correo son obligatorios.");
+      return;
+    }
+
+    if (emailChanged && !confirmingEmailChange) {
+      setConfirmingEmailChange(true);
+      return;
+    }
+
+    await persistProfile();
+  };
+
+  const handleDiscard = () => {
+    setDraftName(null);
+    setDraftEmail(null);
+    setConfirmingEmailChange(false);
+    setFormError(null);
+    setSuccess(null);
   };
 
   if (loading) {
@@ -104,6 +164,8 @@ export const ClientePerfilPage = ({
       </SkeletonRegion>
     );
   }
+
+  const displayError = formError ?? loadError;
 
   return (
     <div className="mx-auto max-w-lg px-4 py-10 sm:px-6">
@@ -141,24 +203,25 @@ export const ClientePerfilPage = ({
             type="text"
             readOnly
             value={profile?.id ?? ""}
-            className="mt-1 w-full rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-2 text-sm text-[var(--text-muted)]"
+            className="mt-1 w-full rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-2 font-mono text-sm text-[var(--text-muted)]"
           />
         </div>
 
         <div>
-          <label
-            htmlFor="perfil-status"
-            className="block text-xs font-semibold text-[var(--text-body)]"
-          >
+          <span className="block text-xs font-semibold text-[var(--text-body)]">
             Estado
-          </label>
-          <input
-            id="perfil-status"
-            type="text"
-            readOnly
-            value={profile?.status ?? ""}
-            className="mt-1 w-full rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-2 text-sm text-[var(--text-muted)]"
-          />
+          </span>
+          <div className="mt-1.5">
+            {profile ? (
+              <span
+                className={`inline-flex items-center rounded-[var(--radius-pill)] px-2.5 py-0.5 text-xs font-semibold ${STATUS_BADGE_CLASSES[profile.status]}`}
+              >
+                {STATUS_LABELS[profile.status]}
+              </span>
+            ) : (
+              <span className="text-xs text-[var(--text-muted)]">—</span>
+            )}
+          </div>
         </div>
 
         <div>
@@ -173,7 +236,10 @@ export const ClientePerfilPage = ({
             type="text"
             required
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setDraftName(e.target.value);
+              setSuccess(null);
+            }}
             className="mt-1 w-full rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-2 text-sm text-[var(--text-body)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
           />
         </div>
@@ -190,14 +256,65 @@ export const ClientePerfilPage = ({
             type="email"
             required
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setDraftEmail(e.target.value);
+              setConfirmingEmailChange(false);
+              setSuccess(null);
+            }}
             className="mt-1 w-full rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-2 text-sm text-[var(--text-body)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
           />
+          {emailChanged ? (
+            <p className="mt-1.5 text-xs font-medium text-[var(--state-warning)]">
+              Este correo se usa para contacto y acceso. Se te pedirá confirmar
+              el cambio.
+            </p>
+          ) : null}
         </div>
 
-        {error ? (
+        {confirmingEmailChange && emailChanged && profile ? (
+          <div
+            role="region"
+            aria-label="Confirmar cambio de correo"
+            className="rounded-[var(--radius-2)] border border-[var(--state-warning)]/40 bg-[var(--surface-sunken)] p-3.5 text-xs"
+          >
+            <p className="font-semibold text-[var(--text-body)]">
+              Confirma el cambio de correo
+            </p>
+            <p className="mt-1 text-[var(--text-muted)]">
+              Pasará de{" "}
+              <code className="font-mono text-[var(--text-body)]">
+                {profile.email}
+              </code>{" "}
+              a{" "}
+              <code className="font-mono text-[var(--text-body)]">
+                {trimmedEmail}
+              </code>
+              .
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void persistProfile()}
+                className="cursor-pointer rounded-[var(--radius-pill)] bg-[var(--color-action)] px-3.5 py-1.5 text-xs font-bold text-[var(--color-action-contrast)] transition hover:bg-[var(--color-action-hover)] disabled:opacity-50"
+              >
+                {saving ? "Guardando…" : "Confirmar cambio de correo"}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setConfirmingEmailChange(false)}
+                className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-body)] transition hover:border-[var(--color-primary)]"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {displayError ? (
           <p className="text-sm text-[var(--state-error)]" role="alert">
-            {error}
+            {displayError}
           </p>
         ) : null}
         {success ? (
@@ -206,17 +323,25 @@ export const ClientePerfilPage = ({
           </p>
         ) : null}
 
-        <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-3 pt-2">
           <button
             type="submit"
-            disabled={saving}
-            className="rounded-[var(--radius-pill)] bg-[var(--color-action)] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[var(--color-action-contrast)] disabled:opacity-50"
+            disabled={!isDirty || saving}
+            className="cursor-pointer rounded-[var(--radius-pill)] bg-[var(--color-action)] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[var(--color-action-contrast)] transition hover:bg-[var(--color-action-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? "Guardando…" : "Guardar cambios"}
           </button>
+          <button
+            type="button"
+            disabled={!isDirty || saving}
+            onClick={handleDiscard}
+            className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-4 py-2.5 text-xs font-semibold text-[var(--text-body)] transition hover:border-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Descartar
+          </button>
           <Link
             to="/cliente/docs"
-            className="text-center text-sm text-[var(--color-primary)] hover:underline"
+            className="text-sm text-[var(--color-primary)] hover:underline sm:ml-auto"
           >
             Volver a documentación
           </Link>
@@ -227,10 +352,12 @@ export const ClientePerfilPage = ({
         <div className="mt-6">
           <button
             type="button"
-            className="text-sm text-[var(--color-primary)] hover:underline"
+            className="cursor-pointer text-sm text-[var(--color-primary)] hover:underline"
             onClick={() => {
               void resetPasswordCliente().catch(() => {
-                setError("No pudimos abrir el restablecimiento de contraseña.");
+                setFormError(
+                  "No pudimos abrir el restablecimiento de contraseña.",
+                );
               });
             }}
           >

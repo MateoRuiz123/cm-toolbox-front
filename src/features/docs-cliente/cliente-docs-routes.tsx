@@ -15,6 +15,7 @@ import {
 } from "./auth/cliente-session";
 import { limpiarTokenCliente } from "./auth/cliente-token";
 import { ClientePerfilPage } from "./cliente-perfil-page";
+import { ClienteProfileProvider } from "./cliente-profile-context";
 import { ClienteShell } from "./cliente-shell";
 
 export const ClienteDocsRoutes = () => {
@@ -48,35 +49,37 @@ export const ClienteDocsRoutes = () => {
 
   return (
     <ClienteAuthGate>
-      <ClienteShell onLogout={handleLogout}>
-        <Routes>
-          {/* Relativas al splat de /cliente/* (resto: "docs", "docs/:apiId"). */}
-          <Route
-            path="docs"
-            element={
-              <DocsPage
-                basePath="/cliente/docs"
-                onUnauthorized={handleUnauthorized}
-              />
-            }
-          />
-          <Route
-            path="docs/:apiId"
-            element={
-              <DocsViewerPage
-                basePath="/cliente/docs"
-                showPublish={false}
-                onUnauthorized={handleUnauthorized}
-              />
-            }
-          />
-          <Route
-            path="perfil"
-            element={<ClientePerfilPage onUnauthorized={handleUnauthorized} />}
-          />
-          <Route path="*" element={<Navigate to="docs" replace />} />
-        </Routes>
-      </ClienteShell>
+      <ClienteProfileProvider onUnauthorized={handleUnauthorized}>
+        <ClienteShell onLogout={handleLogout}>
+          <Routes>
+            {/* Relativas al splat de /cliente/* (resto: "docs", "docs/:apiId"). */}
+            <Route
+              path="docs"
+              element={
+                <DocsPage
+                  basePath="/cliente/docs"
+                  onUnauthorized={handleUnauthorized}
+                />
+              }
+            />
+            <Route
+              path="docs/:apiId"
+              element={
+                <DocsViewerPage
+                  basePath="/cliente/docs"
+                  showPublish={false}
+                  onUnauthorized={handleUnauthorized}
+                />
+              }
+            />
+            <Route
+              path="perfil"
+              element={<ClientePerfilPage onUnauthorized={handleUnauthorized} />}
+            />
+            <Route path="*" element={<Navigate to="docs" replace />} />
+          </Routes>
+        </ClienteShell>
+      </ClienteProfileProvider>
     </ClienteAuthGate>
   );
 };
