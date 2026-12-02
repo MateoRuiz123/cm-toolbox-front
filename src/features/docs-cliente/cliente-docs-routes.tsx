@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 import { useTransitionNavigate } from "../../shared/lib/use-transition-navigate";
 import { DocsPage } from "../docs/docs-page";
 import { DocsViewerPage } from "../docs/docs-viewer-page";
@@ -8,16 +8,21 @@ import {
   setDocsAuthTokenProvider,
 } from "../docs/api/token-provider";
 import { ClienteAuthGate } from "./auth/cliente-auth-gate";
-import { logoutCliente } from "./auth/cliente-session";
-import { obtenerTokenCliente } from "./auth/cliente-token";
+import { buildClienteLoginUrl } from "./auth/cliente-return-to";
+import {
+  getClienteAccessToken,
+  logoutCliente,
+} from "./auth/cliente-session";
+import { limpiarTokenCliente } from "./auth/cliente-token";
 import { ClientePerfilPage } from "./cliente-perfil-page";
 import { ClienteShell } from "./cliente-shell";
 
 export const ClienteDocsRoutes = () => {
   const navigate = useTransitionNavigate();
+  const location = useLocation();
 
   useEffect(() => {
-    setDocsAuthTokenProvider(obtenerTokenCliente);
+    setDocsAuthTokenProvider(getClienteAccessToken);
     return () => {
       resetDocsAuthTokenProvider();
     };
@@ -30,8 +35,16 @@ export const ClienteDocsRoutes = () => {
     });
   }, [navigate]);
 
-  /** C-G / RF-13: 401 del MS → login cliente, nunca Google. */
-  const handleUnauthorized = handleLogout;
+  /** C-G / RF-13: 401 del MS → limpiar sesión local y volver a `/cliente/login` preservando `returnTo`. */
+  const handleUnauthorized = useCallback(() => {
+    limpiarTokenCliente();
+    resetDocsAuthTokenProvider();
+    const currentPath = `${location.pathname}${location.search}${location.hash}`;
+    navigate(
+      buildClienteLoginUrl({ returnTo: currentPath, expired: true }),
+      { replace: true },
+    );
+  }, [location.hash, location.pathname, location.search, navigate]);
 
   return (
     <ClienteAuthGate>

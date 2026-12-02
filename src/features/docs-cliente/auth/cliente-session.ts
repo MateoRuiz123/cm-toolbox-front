@@ -1,46 +1,80 @@
 import type Keycloak from "keycloak-js";
 import { esAuthBypassActivo } from "@/shared/auth/auth-bypass";
+import { isJwtExpired } from "@/shared/auth/jwt-expiry";
 import { createClienteKeycloak } from "./cliente-keycloak-client";
 import {
-  guardarSesionCliente,
+  buildClienteLoginUrl,
+  sanitizeClienteReturnTo,
+} from "./cliente-return-to";
+import {
   guardarTokenCliente,
   limpiarTokenCliente,
   obtenerTokenCliente,
 } from "./cliente-token";
 
-export type ClienteSessionStatus = "authenticated" | "anonymous";
+export type ClienteSessionStatus = "authenticated" | "anonymous" | "error";
 
 let keycloak: Keycloak | null = null;
-let initPromise: Promise<boolean> | null = null;
+let initPromise: Promise<ClienteSessionStatus> | null = null;
+let refreshPromise: Promise<string | null> | null = null;
 
-const clienteRedirectUri = (): string =>
-  `${globalThis.location.origin}/cliente/docs`;
+/** Wrapper de navegación para permitir verificación en tests sin navigation de JSDOM. */
+export const clienteSessionNav = {
+  assign: (url: string): void => {
+    globalThis.location.assign(url);
+  },
+};
 
-const persistTokens = (kc: Keycloak): void => {
-  if (!kc.token) {
+const clienteRedirectUri = (returnTo?: string | null): string =>
+  `${globalThis.location.origin}${sanitizeClienteReturnTo(returnTo)}`;
+
+const redirectToExpiredLogin = (): void => {
+  limpiarTokenCliente();
+  initPromise = null;
+  if (globalThis.location.pathname === "/cliente/login") {
     return;
   }
-  guardarTokenCliente(kc.token);
-  if (kc.refreshToken) {
-    guardarSesionCliente({
-      token: kc.token,
-      refreshToken: kc.refreshToken,
-    });
+  const currentPath = `${globalThis.location.pathname}${globalThis.location.search}${globalThis.location.hash}`;
+  clienteSessionNav.assign(
+    buildClienteLoginUrl({ returnTo: currentPath, expired: true }),
+  );
+};
+
+const refreshTokenDeduplicated = (
+  kc: Keycloak,
+  minValiditySeconds: number,
+  redirectOnFailure: boolean,
+): Promise<string | null> => {
+  if (refreshPromise) {
+    return refreshPromise;
   }
+
+  refreshPromise = kc
+    .updateToken(minValiditySeconds)
+    .then(() => {
+      if (kc.token && !isJwtExpired(kc.token, 0)) {
+        guardarTokenCliente(kc.token);
+        return kc.token;
+      }
+      throw new Error("Token inválido tras refrescar.");
+    })
+    .catch(() => {
+      limpiarTokenCliente();
+      if (redirectOnFailure) {
+        redirectToExpiredLogin();
+      }
+      return null;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+
+  return refreshPromise;
 };
 
 const wireTokenRefresh = (kc: Keycloak): void => {
   kc.onTokenExpired = () => {
-    void kc
-      .updateToken(30)
-      .then((refreshed) => {
-        if (refreshed) {
-          persistTokens(kc);
-        }
-      })
-      .catch(() => {
-        limpiarTokenCliente();
-      });
+    void refreshTokenDeduplicated(kc, 30, true);
   };
 };
 
@@ -54,7 +88,8 @@ export const getClienteKeycloak = (): Keycloak => {
 
 /**
  * Inicializa Keycloak una sola vez (procesa callback `?code=` en `/cliente/docs`).
- * En bypass local solo mira el token de humo en storage.
+ * En error de inicialización resetea `initPromise` y retorna `"error"` para permitir reintento.
+ * En bypass local solo mira el token de humo en `sessionStorage`.
  */
 export const ensureClienteSession = async (): Promise<ClienteSessionStatus> => {
   if (esAuthBypassActivo()) {
@@ -69,30 +104,79 @@ export const ensureClienteSession = async (): Promise<ClienteSessionStatus> => {
         pkceMethod: "S256",
         checkLoginIframe: false,
       })
-      .then((authenticated) => {
+      .then((authenticated): ClienteSessionStatus => {
         if (authenticated && kc.token) {
-          persistTokens(kc);
+          guardarTokenCliente(kc.token);
           wireTokenRefresh(kc);
-          return true;
+          return "authenticated";
         }
-        return false;
+        return "anonymous";
       })
-      .catch(() => false);
+      .catch((): ClienteSessionStatus => {
+        initPromise = null;
+        return "error";
+      });
   }
 
-  const ok = await initPromise;
-  if (ok && kc.token) {
-    persistTokens(kc);
-    return "authenticated";
+  const status = await initPromise;
+  if (status === "error") {
+    return "error";
   }
-  if (obtenerTokenCliente()) {
-    return "authenticated";
+
+  if (status === "authenticated" && kc.token) {
+    if (!isJwtExpired(kc.token, 30)) {
+      guardarTokenCliente(kc.token);
+      return "authenticated";
+    }
+    const refreshed = await refreshTokenDeduplicated(kc, 30, false);
+    return refreshed ? "authenticated" : "anonymous";
   }
+
+  const stored = obtenerTokenCliente();
+  if (stored) {
+    if (!isJwtExpired(stored, 30)) {
+      return "authenticated";
+    }
+    const refreshed = await refreshTokenDeduplicated(kc, 30, false);
+    if (refreshed) {
+      return "authenticated";
+    }
+    limpiarTokenCliente();
+  }
+
   return "anonymous";
 };
 
+/**
+ * Obtiene el access token cliente vigente antes de cada request HTTP,
+ * ejecutando refresh proactivo deduplicado y redirigiendo a login si falla.
+ */
+export const getClienteAccessToken = async (): Promise<string | null> => {
+  if (esAuthBypassActivo()) {
+    return obtenerTokenCliente();
+  }
+
+  if (!keycloak || !keycloak.authenticated) {
+    const mem = obtenerTokenCliente();
+    if (mem && !isJwtExpired(mem, 30)) {
+      return mem;
+    }
+    if (mem) {
+      redirectToExpiredLogin();
+    }
+    return null;
+  }
+
+  return refreshTokenDeduplicated(keycloak, 30, true);
+};
+
 /** Dispara login Keycloak (usuario+clave, sin Google) o asigna sesión cliente por NIT en bypass. */
-export const loginCliente = async (clientId?: string): Promise<void> => {
+export const loginCliente = async (
+  clientId?: string,
+  returnTo?: string | null,
+): Promise<void> => {
+  const safeReturnTo = sanitizeClienteReturnTo(returnTo);
+
   if (esAuthBypassActivo()) {
     const normalized = clientId?.trim();
     guardarTokenCliente(
@@ -102,18 +186,25 @@ export const loginCliente = async (clientId?: string): Promise<void> => {
     );
     return;
   }
+
   const kc = getClienteKeycloak();
-  await ensureClienteSession();
-  if (kc.authenticated && kc.token) {
-    persistTokens(kc);
+  const status = await ensureClienteSession();
+  if (status === "error") {
+    throw new Error("No pudimos conectar con el servicio de inicio de sesión.");
+  }
+  if (kc.authenticated && kc.token && !isJwtExpired(kc.token, 30)) {
+    guardarTokenCliente(kc.token);
     return;
   }
-  await kc.login({ redirectUri: clienteRedirectUri() });
+  await kc.login({ redirectUri: clienteRedirectUri(safeReturnTo) });
 };
 
-/** Cierra sesión cliente: limpia storage y logout IdP si aplica. */
+/** Cierra sesión cliente: limpia memoria/storage y logout IdP si aplica. */
 export const logoutCliente = async (): Promise<void> => {
   limpiarTokenCliente();
+  initPromise = null;
+  refreshPromise = null;
+
   if (esAuthBypassActivo()) {
     return;
   }
@@ -126,7 +217,7 @@ export const logoutCliente = async (): Promise<void> => {
       redirectUri: `${globalThis.location.origin}/cliente/login`,
     });
   } catch {
-    globalThis.location.assign("/cliente/login");
+    clienteSessionNav.assign("/cliente/login");
   }
 };
 
@@ -135,7 +226,9 @@ export const resetPasswordCliente = async (): Promise<void> => {
   const kc = getClienteKeycloak();
   if (!initPromise) {
     await kc.init({ checkLoginIframe: false, pkceMethod: "S256" });
-    initPromise = Promise.resolve(Boolean(kc.authenticated));
+    initPromise = Promise.resolve(
+      kc.authenticated ? "authenticated" : "anonymous",
+    );
   }
   await kc.login({
     action: "RESET_CREDENTIALS",

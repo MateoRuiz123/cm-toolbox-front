@@ -530,7 +530,11 @@ export const ClientsPage = () => {
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(client)}
-                          className="cursor-pointer rounded-[var(--radius-1)] border border-[var(--border-default)] px-2.5 py-1 text-xs font-medium text-[var(--text-body)] hover:border-[var(--color-primary)]"
+                          className={
+                            client.status === "disabled"
+                              ? "cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] px-3 py-1 text-xs font-medium text-[var(--text-body)] transition hover:border-[var(--color-primary)]"
+                              : "cursor-pointer rounded-[var(--radius-pill)] border border-[var(--state-error)]/60 px-3 py-1 text-xs font-medium text-[var(--state-error)] transition hover:bg-[var(--state-error)] hover:text-white"
+                          }
                         >
                           {client.status === "disabled"
                             ? "Habilitar"

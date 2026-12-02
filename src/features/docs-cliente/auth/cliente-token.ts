@@ -1,19 +1,35 @@
-import { createTokenStorage } from "@/shared/auth/token-storage-factory";
+import { esAuthBypassActivo } from "@/shared/auth/auth-bypass"
+import { safeSessionStorage, safeStorage } from "@/shared/lib/safe-storage"
 
-const TOKEN_KEY = "token_docs_cliente";
-const SESION_KEY = "sesion_keycloak_docs_cliente";
+const LEGACY_TOKEN_KEY = "token_docs_cliente"
+const LEGACY_SESION_KEY = "sesion_keycloak_docs_cliente"
+const DEV_TOKEN_STORAGE_KEY = "token_docs_cliente_dev"
 
-const clienteTokenStorage = createTokenStorage(TOKEN_KEY, SESION_KEY);
+let inMemoryClienteToken: string | null = null
 
-export const guardarTokenCliente = clienteTokenStorage.guardarToken;
+export const guardarTokenCliente = (token?: string | null): void => {
+  const trimmed = token?.trim()
+  if (!trimmed) return
 
-export const obtenerTokenCliente = clienteTokenStorage.obtenerToken;
+  if (esAuthBypassActivo()) {
+    inMemoryClienteToken = null
+    safeSessionStorage.setItem(DEV_TOKEN_STORAGE_KEY, trimmed)
+    return
+  }
 
-export const guardarSesionCliente = (tokens: {
-  token: string;
-  refreshToken: string;
-}): void => {
-  clienteTokenStorage.guardarSesionTokens(tokens);
-};
+  inMemoryClienteToken = trimmed
+}
 
-export const limpiarTokenCliente = clienteTokenStorage.limpiarToken;
+export const obtenerTokenCliente = (): string | null => {
+  if (esAuthBypassActivo()) {
+    return safeSessionStorage.getItem(DEV_TOKEN_STORAGE_KEY)
+  }
+  return inMemoryClienteToken
+}
+
+export const limpiarTokenCliente = (): void => {
+  inMemoryClienteToken = null
+  safeSessionStorage.removeItem(DEV_TOKEN_STORAGE_KEY)
+  safeSessionStorage.removeItem(LEGACY_SESION_KEY)
+  safeStorage.removeItem(LEGACY_TOKEN_KEY)
+}

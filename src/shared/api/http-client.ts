@@ -3,7 +3,7 @@ import { obtenerToken } from "../auth/token";
 export interface RequestOptions extends RequestInit {
   readonly timeoutMs?: number;
   readonly skipAuth?: boolean;
-  readonly tokenGetter?: () => string | null;
+  readonly tokenGetter?: () => string | null | Promise<string | null>;
 }
 
 export class HttpError extends Error {
@@ -74,7 +74,7 @@ export const createHttpClient = (basePath = ""): HttpClient => {
     }
 
     if (!skipAuth) {
-      const token = tokenGetter();
+      const token = await tokenGetter();
       if (token && !headers.has("Authorization")) {
         headers.set("Authorization", `Bearer ${token}`);
       }

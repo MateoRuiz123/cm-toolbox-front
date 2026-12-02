@@ -2,7 +2,8 @@
 
 ## Decisión actual
 
-El portal mantiene el access token corporativo (`token_sigoo`) en `localStorage`, gestionado por `@itcoordinadora/cm-sigoo-temp-ui` y Keycloak. Los tokens de reanudación de sesión Keycloak viven en `sessionStorage`. **No se migra en esta fase** a memoria exclusiva del proceso ni a cookies `HttpOnly`.
+- **Portal interno (`token_sigoo`)**: mantiene el access token corporativo en `localStorage`, gestionado por `@itcoordinadora/cm-sigoo-temp-ui` y Keycloak, con tokens de reanudación en `sessionStorage`. **No se migra en esta fase** a memoria exclusiva del proceso ni a cookies `HttpOnly`.
+- **Puerta de clientes (`/cliente/*`)**: en OIDC real (`KEYCLOAK`), el access token del cliente vive **exclusivamente en memoria** (`cliente-token.ts`) y se rehidrata al recargar mediante Keycloak `check-sso` con PKCE `S256` (`cliente-session.ts`), sin escribir tokens OIDC ni `refreshToken` en `localStorage` ni `sessionStorage`. Antes de cada petición HTTP hacia `/docs-api`, `getClienteAccessToken()` refresca proactivamente el JWT vía `kc.updateToken(30)`. Únicamente cuando `AUTH_MODE=disabled` (bypass local sin IdP), el token de humo `dev-cliente-token` se conserva en `sessionStorage` para no perder la sesión de desarrollo entre navegaciones. Los tokens de enlaces de activación usados en el navegador se almacenan únicamente como hash SHA-256 en `sessionStorage`.
 
 ## Riesgo principal (XSS)
 

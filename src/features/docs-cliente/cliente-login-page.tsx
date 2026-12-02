@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { esAuthBypassActivo } from "@/shared/auth/auth-bypass";
-import { safeStorage } from "@/shared/lib/safe-storage";
+import { safeSessionStorage, safeStorage } from "@/shared/lib/safe-storage";
 import { useTransitionNavigate } from "@/shared/lib/use-transition-navigate";
 import { Skeleton, SkeletonRegion } from "@/shared/ui/skeleton";
 import { SmoothTitleAccent } from "@/shared/ui/smoothui";
@@ -10,6 +10,7 @@ import {
   activateClientAccount,
   claimClientActivationLink,
 } from "../docs/api/docs-api";
+import { sanitizeClienteReturnTo } from "./auth/cliente-return-to";
 import {
   ensureClienteSession,
   loginCliente,
@@ -26,8 +27,9 @@ const inFlightOpenClaims = new Map<
 >();
 
 const readUsedTokens = (): string[] => {
+  safeStorage.removeItem(USED_TOKENS_STORAGE_KEY);
   try {
-    const raw = safeStorage.getItem(USED_TOKENS_STORAGE_KEY);
+    const raw = safeSessionStorage.getItem(USED_TOKENS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed)
@@ -38,16 +40,35 @@ const readUsedTokens = (): string[] => {
   }
 };
 
-const isTokenMarkedUsed = (token: string): boolean =>
-  readUsedTokens().includes(token);
+const hashActivationToken = async (token: string): Promise<string> => {
+  const bytes = new Uint8Array(new TextEncoder().encode(token));
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+};
 
-const markTokenUsed = (token: string): void => {
-  const current = readUsedTokens();
-  if (current.includes(token)) return;
-  safeStorage.setItem(
-    USED_TOKENS_STORAGE_KEY,
-    JSON.stringify([...current.slice(-49), token]),
-  );
+const isTokenMarkedUsed = async (token: string): Promise<boolean> => {
+  try {
+    const hash = await hashActivationToken(token);
+    return readUsedTokens().includes(hash);
+  } catch {
+    return false;
+  }
+};
+
+const markTokenUsed = async (token: string): Promise<void> => {
+  try {
+    const hash = await hashActivationToken(token);
+    const current = readUsedTokens();
+    if (current.includes(hash)) return;
+    safeSessionStorage.setItem(
+      USED_TOKENS_STORAGE_KEY,
+      JSON.stringify([...current.slice(-49), hash]),
+    );
+  } catch {
+    // Si Web Crypto falla, se delega la invalidación de un solo uso al backend.
+  }
 };
 
 interface PasswordCheckItem {
@@ -160,13 +181,12 @@ export const ClienteLoginPage = () => {
     };
   }, [mountNowMs, searchParams]);
 
-  const [alreadyUsedOnMount] = useState(() =>
-    Boolean(
-      activationState &&
-        !activationState.expired &&
-        isTokenMarkedUsed(activationState.token),
-    ),
+  const returnTo = useMemo(
+    () => sanitizeClienteReturnTo(searchParams.get("returnTo")),
+    [searchParams],
   );
+  const sessionExpired = searchParams.get("reason") === "expired";
+
   const [openResult, setOpenResult] = useState<{
     readonly token: string;
     readonly valid: boolean;
@@ -181,13 +201,12 @@ export const ClienteLoginPage = () => {
   const linkUsed = Boolean(
     activationState &&
       !activationState.expired &&
-      (alreadyUsedOnMount ||
-        (resolvedForCurrentToken !== null && !resolvedForCurrentToken.valid)),
+      resolvedForCurrentToken !== null &&
+      !resolvedForCurrentToken.valid,
   );
   const validatingLink = Boolean(
     activationState &&
       !activationState.expired &&
-      !alreadyUsedOnMount &&
       resolvedForCurrentToken === null,
   );
   const claimToken = resolvedForCurrentToken?.claimToken ?? null;
@@ -208,8 +227,11 @@ export const ClienteLoginPage = () => {
       void ensureClienteSession().then((status) => {
         if (cancelled) return;
         if (status === "authenticated") {
-          navigate("/cliente/docs", { replace: true });
+          navigate(returnTo, { replace: true });
           return;
+        }
+        if (status === "error") {
+          setError("No pudimos verificar tu acceso. Intenta de nuevo.");
         }
         setChecking(false);
       });
@@ -218,7 +240,7 @@ export const ClienteLoginPage = () => {
       };
     }
 
-    if (activationState.expired || alreadyUsedOnMount) {
+    if (activationState.expired) {
       return;
     }
 
@@ -226,42 +248,55 @@ export const ClienteLoginPage = () => {
     const cacheKey = `${activationState.client}|${token}`;
 
     let cancelled = false;
-    let pending = inFlightOpenClaims.get(cacheKey);
-    if (!pending) {
-      pending = claimClientActivationLink({
-        clientId: activationState.client,
-        activationToken: token,
-        expiresAt: activationState.expiresAtRaw,
-      }).finally(() => {
-        inFlightOpenClaims.delete(cacheKey);
-      });
-      inFlightOpenClaims.set(cacheKey, pending);
-    }
 
-    void pending
-      .then((res) => {
-        markTokenUsed(token);
-        if (cancelled) return;
-        setOpenResult({
-          token,
-          valid: Boolean(res?.valid),
-          claimToken: res?.claimToken ?? null,
-        });
-      })
-      .catch(() => {
-        markTokenUsed(token);
-        if (cancelled) return;
+    void isTokenMarkedUsed(token).then((alreadyUsed) => {
+      if (cancelled) return;
+      if (alreadyUsed) {
         setOpenResult({
           token,
           valid: false,
           claimToken: null,
         });
-      });
+        return;
+      }
+
+      let pending = inFlightOpenClaims.get(cacheKey);
+      if (!pending) {
+        pending = claimClientActivationLink({
+          clientId: activationState.client,
+          activationToken: token,
+          expiresAt: activationState.expiresAtRaw,
+        }).finally(() => {
+          inFlightOpenClaims.delete(cacheKey);
+        });
+        inFlightOpenClaims.set(cacheKey, pending);
+      }
+
+      void pending
+        .then(async (res) => {
+          await markTokenUsed(token);
+          if (cancelled) return;
+          setOpenResult({
+            token,
+            valid: Boolean(res?.valid),
+            claimToken: res?.claimToken ?? null,
+          });
+        })
+        .catch(async () => {
+          await markTokenUsed(token);
+          if (cancelled) return;
+          setOpenResult({
+            token,
+            valid: false,
+            claimToken: null,
+          });
+        });
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [activationState, alreadyUsedOnMount, navigate]);
+  }, [activationState, navigate, returnTo]);
 
   const handleActivate = async (event: FormEvent) => {
     event.preventDefault();
@@ -287,9 +322,9 @@ export const ClienteLoginPage = () => {
         expiresAt: activationState.expiresAtRaw,
         password,
       });
-      markTokenUsed(activationState.token);
-      await loginCliente(activationState.client);
-      navigate("/cliente/docs", { replace: true });
+      await markTokenUsed(activationState.token);
+      await loginCliente(activationState.client, returnTo);
+      navigate(returnTo, { replace: true });
     } catch (err) {
       setError(
         err instanceof DocsApiError
@@ -307,8 +342,9 @@ export const ClienteLoginPage = () => {
     try {
       await loginCliente(
         esAuthBypassActivo() ? devClientId.trim() || "demo" : undefined,
+        returnTo,
       );
-      navigate("/cliente/docs", { replace: true });
+      navigate(returnTo, { replace: true });
     } catch {
       setError("No pudimos iniciar sesión. Revisa usuario y contraseña.");
     } finally {
@@ -361,6 +397,24 @@ export const ClienteLoginPage = () => {
           <p className="mt-2 text-sm text-[var(--text-muted)]">
             Ingresa con las credenciales asignadas a tu organización.
           </p>
+
+          {sessionExpired && !activationState ? (
+            <div
+              role="status"
+              className="mt-5 rounded-[var(--radius-2)] border border-[var(--state-warning)]/40 bg-[var(--surface-sunken)] p-3 text-xs text-[var(--text-body)]"
+            >
+              <p className="font-bold text-[var(--text-body)]">
+                Tu sesión venció
+              </p>
+              <p className="mt-1 text-[var(--text-muted)]">
+                Vuelve a iniciar sesión para continuar en{" "}
+                <code className="font-mono text-[var(--text-body)]">
+                  {returnTo}
+                </code>
+                .
+              </p>
+            </div>
+          ) : null}
 
           {activationState ? (
             <div

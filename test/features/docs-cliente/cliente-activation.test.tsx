@@ -185,6 +185,16 @@ describe("Flujo completo de activación y visualización de docs de cliente", ()
       expect(seenAudiences).toContain("client:900123456");
     });
 
+    expect(localStorage.getItem("cm-toolbox:used-activation-tokens")).toBeNull();
+    const storedHashesRaw = sessionStorage.getItem(
+      "cm-toolbox:used-activation-tokens",
+    );
+    expect(storedHashesRaw).not.toBeNull();
+    expect(storedHashesRaw).not.toContain("tok-unique-1");
+    const storedHashes = JSON.parse(storedHashesRaw ?? "[]") as string[];
+    expect(storedHashes).toHaveLength(1);
+    expect(storedHashes[0]).toMatch(/^[0-9a-f]{64}$/);
+
     view.unmount();
 
     // Reapertura del mismo link: debe quedar inhabilitado inmediatamente
@@ -269,5 +279,34 @@ describe("Flujo completo de activación y visualización de docs de cliente", ()
     expect(
       screen.queryByLabelText("Nueva contraseña"),
     ).not.toBeInTheDocument();
+  });
+
+  it("muestra aviso de sesión vencida y redirige al returnTo después de entrar", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ThemeProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/cliente/login?returnTo=%2Fcliente%2Fdocs%2Fapi-guias&reason=expired",
+          ]}
+        >
+          <Routes>
+            <Route path="/cliente/login" element={<ClienteLoginPage />} />
+            <Route
+              path="/cliente/docs/api-guias"
+              element={<p>visor deep link ok</p>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+
+    expect(await screen.findByText("Tu sesión venció")).toBeInTheDocument();
+    expect(screen.getByText("/cliente/docs/api-guias")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /entrar \(dev\)/i }));
+
+    expect(await screen.findByText("visor deep link ok")).toBeInTheDocument();
   });
 });

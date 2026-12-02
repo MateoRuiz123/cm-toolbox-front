@@ -167,10 +167,18 @@ const ParamTable = ({
                   {row.type}
                 </td>
                 <td className="inline-block pl-2 pt-1 text-[var(--text-body)] before:mr-2 before:text-[var(--text-muted)] before:content-['·'] md:table-cell md:px-3 md:py-2 md:before:content-none">
-                  <span className="mr-1 text-[11px] text-[var(--text-muted)] md:hidden">
-                    Req:
+                  <span
+                    className={`md:hidden ${
+                      row.required
+                        ? "font-semibold text-[var(--color-primary)]"
+                        : "text-[var(--text-muted)]"
+                    }`}
+                  >
+                    {row.required ? "Requerido" : "Opcional"}
                   </span>
-                  <YesNo value={row.required} />
+                  <span className="hidden md:inline">
+                    <YesNo value={row.required} />
+                  </span>
                 </td>
                 <td
                   className={`${row.description ? "block pt-1" : "hidden"} text-[var(--text-muted)] md:table-cell md:px-3 md:py-2`}
@@ -221,10 +229,18 @@ const FieldTables = ({
                     {row.type}
                   </td>
                   <td className="inline-block pl-2 pt-1 text-[var(--text-body)] before:mr-2 before:text-[var(--text-muted)] before:content-['·'] md:table-cell md:px-3 md:py-2 md:before:content-none">
-                    <span className="mr-1 text-[11px] text-[var(--text-muted)] md:hidden">
-                      Oblig:
+                    <span
+                      className={`md:hidden ${
+                        row.required
+                          ? "font-semibold text-[var(--color-primary)]"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      {row.required ? "Requerido" : "Opcional"}
                     </span>
-                    <YesNo value={row.required} />
+                    <span className="hidden md:inline">
+                      <YesNo value={row.required} />
+                    </span>
                   </td>
                   <td
                     className={`${row.validations ? "block pt-1 text-[11px]" : "hidden"} text-[var(--text-muted)] md:table-cell md:px-3 md:py-2 md:text-xs`}

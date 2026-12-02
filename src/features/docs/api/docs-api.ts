@@ -49,8 +49,8 @@ const resolveDevClienteAudience = (token: string | null): string | null => {
   return null;
 };
 
-const authHeaders = (options: HeaderOptions = {}): HeadersInit => {
-  const token = getDocsAuthToken();
+const authHeaders = async (options: HeaderOptions = {}): Promise<HeadersInit> => {
+  const token = await getDocsAuthToken();
   /** Token de humo local de la puerta /cliente → simula audiencia client:<NIT> en el MS. */
   const devClienteAudience = resolveDevClienteAudience(token);
   const isInternalDevBypass = !devClienteAudience && esAuthBypassActivo();
@@ -95,7 +95,7 @@ export const fetchDocsCatalog = async (
   signal?: AbortSignal,
 ): Promise<DocsApiSummary[]> => {
   const res = await fetch(`${API_BASE}/apis`, {
-    headers: authHeaders({ includeManageBypass: true }),
+    headers: await authHeaders({ includeManageBypass: true }),
     signal: withTimeout(CATALOG_TIMEOUT_MS, signal),
   });
   if (!res.ok) {
@@ -116,7 +116,7 @@ export const fetchApiDetail = async (
   signal?: AbortSignal,
 ): Promise<DocsApiDetail> => {
   const res = await fetch(`${API_BASE}/apis/${encodeURIComponent(apiId)}`, {
-    headers: authHeaders({ includeManageBypass: true }),
+    headers: await authHeaders({ includeManageBypass: true }),
     signal: withTimeout(CATALOG_TIMEOUT_MS, signal),
   });
   if (!res.ok) {
@@ -138,7 +138,7 @@ export const fetchOpenApi = async (
   const res = await fetch(
     `${API_BASE}/apis/${encodeURIComponent(apiId)}/openapi`,
     {
-      headers: authHeaders({ includeManageBypass: true }),
+      headers: await authHeaders({ includeManageBypass: true }),
       signal: withTimeout(OPENAPI_TIMEOUT_MS, signal),
     },
   );
@@ -164,7 +164,7 @@ export const publishSpec = async (
   apiId: string,
   file: File,
 ): Promise<DocsPublishResponse["data"]> => {
-  const token = getDocsAuthToken();
+  const token = await getDocsAuthToken();
   const devClienteAudience = resolveDevClienteAudience(token);
   const isInternalDevBypass = !devClienteAudience && esAuthBypassActivo();
   const form = new FormData();
@@ -196,7 +196,7 @@ export const publishSpec = async (
 export const createAdminApi = async (
   payload: DocsCreateApiPayload,
 ): Promise<DocsApiDetail> => {
-  const token = getDocsAuthToken();
+  const token = await getDocsAuthToken();
   const devClienteAudience = resolveDevClienteAudience(token);
   const isInternalDevBypass = !devClienteAudience && esAuthBypassActivo();
   const form = new FormData();
@@ -259,7 +259,7 @@ export const updateAdminApi = async (
     `${API_BASE}/admin/apis/${encodeURIComponent(apiId)}`,
     {
       method: "PATCH",
-      headers: authHeaders({ includeJson: true, includeManageBypass: true }),
+      headers: await authHeaders({ includeJson: true, includeManageBypass: true }),
       body: JSON.stringify(bodyPayload),
     },
   );
@@ -288,7 +288,7 @@ export const fetchApiVersions = async (
   const res = await fetch(
     `${API_BASE}/apis/${encodeURIComponent(apiId)}/versions`,
     {
-      headers: authHeaders({ includeManageBypass: true }),
+      headers: await authHeaders({ includeManageBypass: true }),
       signal: withTimeout(CATALOG_TIMEOUT_MS, signal),
     },
   );
@@ -310,7 +310,7 @@ export const restoreApiVersion = async (
     `${API_BASE}/apis/${encodeURIComponent(apiId)}/versions/${encodeURIComponent(version)}/restore`,
     {
       method: "POST",
-      headers: authHeaders({
+      headers: await authHeaders({
         includeManageBypass: true,
         includePublishBypass: true,
       }),
@@ -328,7 +328,7 @@ export const deleteAdminApi = async (apiId: string): Promise<void> => {
     `${API_BASE}/admin/apis/${encodeURIComponent(apiId)}`,
     {
       method: "DELETE",
-      headers: authHeaders({ includeManageBypass: true }),
+      headers: await authHeaders({ includeManageBypass: true }),
     },
   );
   if (!res.ok) {
@@ -340,7 +340,7 @@ export const fetchAdminClients = async (
   signal?: AbortSignal,
 ): Promise<DocsClient[]> => {
   const res = await fetch(`${API_BASE}/admin/clients`, {
-    headers: authHeaders({ includeManageBypass: true }),
+    headers: await authHeaders({ includeManageBypass: true }),
     signal: withTimeout(CATALOG_TIMEOUT_MS, signal),
   });
   if (!res.ok) {
@@ -355,7 +355,7 @@ export const createAdminClient = async (
 ): Promise<DocsClient> => {
   const res = await fetch(`${API_BASE}/admin/clients`, {
     method: "POST",
-    headers: authHeaders({ includeJson: true, includeManageBypass: true }),
+    headers: await authHeaders({ includeJson: true, includeManageBypass: true }),
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -432,7 +432,7 @@ export const resendClientActivation = async (
     `${API_BASE}/admin/clients/${encodeURIComponent(clientId)}/activation`,
     {
       method: "POST",
-      headers: authHeaders({ includeManageBypass: true }),
+      headers: await authHeaders({ includeManageBypass: true }),
     },
   );
   if (!res.ok) {
@@ -451,7 +451,7 @@ export const updateAdminClientStatus = async (
     `${API_BASE}/admin/clients/${encodeURIComponent(clientId)}`,
     {
       method: "PATCH",
-      headers: authHeaders({ includeJson: true, includeManageBypass: true }),
+      headers: await authHeaders({ includeJson: true, includeManageBypass: true }),
       body: JSON.stringify({ status }),
     },
   );
@@ -466,7 +466,7 @@ export const fetchClienteProfile = async (
   signal?: AbortSignal,
 ): Promise<DocsClient> => {
   const res = await fetch(`${API_BASE}/me`, {
-    headers: authHeaders(),
+    headers: await authHeaders(),
     signal: withTimeout(CATALOG_TIMEOUT_MS, signal),
   });
   if (!res.ok) {
@@ -482,7 +482,7 @@ export const updateClienteProfile = async (payload: {
 }): Promise<DocsClient> => {
   const res = await fetch(`${API_BASE}/me`, {
     method: "PATCH",
-    headers: authHeaders({ includeJson: true }),
+    headers: await authHeaders({ includeJson: true }),
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
