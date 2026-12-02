@@ -1,6 +1,7 @@
 import type Keycloak from "keycloak-js";
 import { esAuthBypassActivo } from "@/shared/auth/auth-bypass";
 import { isJwtExpired } from "@/shared/auth/jwt-expiry";
+import { safeSessionStorage } from "@/shared/lib/safe-storage";
 import { createClienteKeycloak } from "./cliente-keycloak-client";
 import {
   buildClienteLoginUrl,
@@ -92,6 +93,13 @@ export const getClienteKeycloak = (): Keycloak => {
  * En bypass local solo mira el token de humo en `sessionStorage`.
  */
 export const ensureClienteSession = async (): Promise<ClienteSessionStatus> => {
+  if (
+    import.meta.env.DEV &&
+    safeSessionStorage.getItem("cm-toolbox:e2e-idp-error") === "1"
+  ) {
+    return "error";
+  }
+
   if (esAuthBypassActivo()) {
     return obtenerTokenCliente() ? "authenticated" : "anonymous";
   }

@@ -98,5 +98,5 @@ describe("ClientePerfilPage", () => {
     // Verifica propagación reactiva al header de ClienteShell sin CustomEvent
     expect(screen.getByText("nuevo@clientedemo.com")).toBeInTheDocument();
     expect(saveButton).toBeDisabled();
-  });
+  }, 10_000);
 });

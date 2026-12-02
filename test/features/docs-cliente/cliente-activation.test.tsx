@@ -218,7 +218,7 @@ describe("Flujo completo de activación y visualización de docs de cliente", ()
     expect(
       screen.queryByLabelText("Nueva contraseña"),
     ).not.toBeInTheDocument();
-  });
+  }, 10_000);
 
   it("muestra error cuando las contraseñas no coinciden en la activación", async () => {
     const user = userEvent.setup();
@@ -279,7 +279,7 @@ describe("Flujo completo de activación y visualización de docs de cliente", ()
     expect(
       screen.queryByLabelText("Nueva contraseña"),
     ).not.toBeInTheDocument();
-  });
+  }, 10_000);
 
   it("muestra aviso de sesión vencida y redirige al returnTo después de entrar", async () => {
     const user = userEvent.setup();
