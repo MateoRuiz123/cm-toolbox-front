@@ -1,5 +1,5 @@
 # Infra local para `pnpm dev` (Postgres + Redis).
-# Arranca el script scripts/dev-with-backends.mjs; no hace falta
+# Arranca el script scripts/dev-with-backends.ts; no hace falta
 # docker compose a mano en access-ms.
 #
 # Requiere hermanos en ../cm-toolbox-access-ms y ../cm-docs-ms

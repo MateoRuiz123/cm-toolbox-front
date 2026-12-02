@@ -2,23 +2,34 @@ import { createGzip } from 'node:zlib'
 import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+type AssetKind = 'css' | 'js'
+
+interface BundleRow {
+  readonly file: string
+  readonly raw: number
+  readonly gzip: number
+  readonly kind: AssetKind
+}
+
 const distAssets = path.join(process.cwd(), 'dist', 'assets')
 const reportDir = path.join(process.cwd(), 'reports')
 const reportPath = path.join(reportDir, 'bundle-size.txt')
 
-const gzipSize = (buffer) =>
+/** Calcula el tamaño comprimido en gzip de un buffer en memoria. */
+const gzipSize = (buffer: Buffer): Promise<number> =>
   new Promise((resolve, reject) => {
     const gzip = createGzip()
-    const chunks = []
-    gzip.on('data', (chunk) => chunks.push(chunk))
+    const chunks: Buffer[] = []
+    gzip.on('data', (chunk: Buffer) => chunks.push(chunk))
     gzip.on('error', reject)
     gzip.on('end', () => resolve(Buffer.concat(chunks).length))
     gzip.end(buffer)
   })
 
-const formatKb = (bytes) => `${(bytes / 1024).toFixed(2)} kB`
+/** Formatea un conteo de bytes a kilobytes con dos decimales. */
+const formatKb = (bytes: number): string => `${(bytes / 1024).toFixed(2)} kB`
 
-const main = async () => {
+const main = async (): Promise<void> => {
   const entries = await readdir(distAssets)
   const assetFiles = entries.filter((name) => /\.(js|css)$/.test(name))
 
@@ -27,7 +38,7 @@ const main = async () => {
     process.exit(1)
   }
 
-  const rows = []
+  const rows: BundleRow[] = []
   for (const file of assetFiles) {
     const fullPath = path.join(distAssets, file)
     const buffer = await readFile(fullPath)
@@ -69,7 +80,7 @@ const main = async () => {
   console.log(`\nReporte guardado en ${reportPath}`)
 }
 
-main().catch((error) => {
+main().catch((error: unknown) => {
   console.error(error)
   process.exit(1)
 })
