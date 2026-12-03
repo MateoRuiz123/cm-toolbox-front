@@ -31,35 +31,55 @@ export const WaveText = ({
     setCiclo((actual) => actual + 1)
   }
 
+  let charIndex = 0
+
   return (
     <span className={className} onMouseEnter={handleMouseEnter}>
-      {children.split('').map((char, index) => (
-        <motion.span
-          key={`${ciclo}-${index}-${char}`}
-          animate={
-            shouldReduceMotion
-              ? { y: 0 }
-              : { y: [0, -amplitude, 0, amplitude * 0.5, 0] }
-          }
-          style={{
-            display: 'inline-block',
-            willChange: shouldReduceMotion ? undefined : 'transform',
-          }}
-          transition={
-            shouldReduceMotion
-              ? { duration: 0 }
-              : {
-                  delay: index * staggerDelay,
-                  duration,
-                  ease: [0.37, 0, 0.63, 1],
-                  repeat: ciclo > 0 ? 0 : repeat,
-                  times: [0, 0.25, 0.5, 0.75, 1],
+      {children.split(/(\s+)/).map((token, tokenIndex) => {
+        if (!token) {
+          return null
+        }
+        if (/^\s+$/.test(token)) {
+          charIndex += token.length
+          return <span key={`space-${tokenIndex}`}>{token}</span>
+        }
+        const wordStart = charIndex
+        charIndex += token.length
+        return (
+          <span
+            key={`word-${tokenIndex}`}
+            className="inline-block whitespace-nowrap"
+          >
+            {token.split('').map((char, index) => (
+              <motion.span
+                key={`${ciclo}-${wordStart + index}-${char}`}
+                animate={
+                  shouldReduceMotion
+                    ? { y: 0 }
+                    : { y: [0, -amplitude, 0, amplitude * 0.5, 0] }
                 }
-          }
-        >
-          {char === ' ' ? '\u00A0' : char}
-        </motion.span>
-      ))}
+                style={{
+                  display: 'inline-block',
+                  willChange: shouldReduceMotion ? undefined : 'transform',
+                }}
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0 }
+                    : {
+                        delay: (wordStart + index) * staggerDelay,
+                        duration,
+                        ease: [0.37, 0, 0.63, 1],
+                        repeat: ciclo > 0 ? 0 : repeat,
+                        times: [0, 0.25, 0.5, 0.75, 1],
+                      }
+                }
+              >
+                {char}
+              </motion.span>
+            ))}
+          </span>
+        )
+      })}
     </span>
   )
 }
