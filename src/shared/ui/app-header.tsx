@@ -25,7 +25,7 @@ export const AppHeader = () => {
   const puedeAdministrar = canManageApps || canManageUsers;
 
   return (
-    <header className="vt-app-header sticky top-0 z-40 flex h-16 w-full items-center justify-between px-4 sm:px-8">
+    <header className="vt-app-header sticky top-0 z-40 flex h-16 w-full items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 -bottom-5 -z-10 backdrop-blur-md"
@@ -38,16 +38,16 @@ export const AppHeader = () => {
             "linear-gradient(to bottom, black 0%, black 60%, transparent 100%)",
         }}
       />
-      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
         <TransitionLink
           to="/"
-          className="flex items-center gap-3 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+          className="flex shrink-0 items-center gap-3 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
           title="Ir al portal de aplicaciones"
         >
           <img
             src="/logo-coordinadora.png"
             alt="Logotipo oficial de Coordinadora Mercantil"
-            className="h-6 w-auto object-contain shrink-0 dark:brightness-0 dark:invert"
+            className="h-4.5 sm:h-6 w-auto object-contain shrink-0 dark:brightness-0 dark:invert"
           />
         </TransitionLink>
 
@@ -64,7 +64,7 @@ export const AppHeader = () => {
         )}
       </div>
 
-      <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
         <CommandPalette />
 
         {puedeAdministrar && !esAdmin && (

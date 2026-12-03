@@ -263,7 +263,7 @@ export const CommandPalette = () => {
           <path d="m13.5 13.5 3.5 3.5" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
         <span className="hidden md:inline">Buscar...</span>
-        <kbd className="rounded border border-[var(--border-default)] bg-[var(--surface-card)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-muted)]">
+        <kbd className="hidden rounded border border-[var(--border-default)] bg-[var(--surface-card)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-muted)] sm:inline">
           Ctrl K
         </kbd>
       </button>

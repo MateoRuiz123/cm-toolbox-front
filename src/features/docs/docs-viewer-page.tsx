@@ -616,7 +616,7 @@ export const DocsViewerPage = ({
             <button
               type="button"
               onClick={() => setShowPdfModal(true)}
-              className="cursor-pointer rounded-[var(--radius-pill)] bg-[var(--color-primary)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[var(--color-primary-contrast)] transition hover:bg-[var(--color-primary-hover)]"
+              className="cursor-pointer rounded-[var(--radius-pill)] bg-[var(--color-primary)] px-4 py-2 text-xs font-semibold text-[var(--color-primary-contrast)] transition hover:bg-[var(--color-primary-hover)]"
             >
               Exportar PDF
             </button>

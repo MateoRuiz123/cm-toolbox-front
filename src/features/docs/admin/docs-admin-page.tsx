@@ -41,7 +41,7 @@ export const DocsAdminPage = () => {
       <header className="mb-8">
         <SmoothTitleAccent
           as="h1"
-          className="text-2xl font-bold text-[var(--text-body)]"
+          className="text-xl font-bold text-[var(--text-body)] sm:text-2xl"
           accessibleTitle="Administración de documentación"
           before="Administración de "
           accent="documentación"

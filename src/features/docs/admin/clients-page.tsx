@@ -17,9 +17,9 @@ import { Skeleton, SkeletonRegion } from "@/shared/ui/skeleton";
 const PAGE_SIZE = 25;
 
 const STATUS_LABEL: Record<DocsClientStatus, string> = {
-  pending: "pendiente",
-  active: "activo",
-  disabled: "deshabilitado",
+  pending: "Pendiente",
+  active: "Activo",
+  disabled: "Deshabilitado",
 };
 
 const STATUS_BADGE: Record<DocsClientStatus, string> = {
@@ -523,7 +523,7 @@ export const ClientsPage = () => {
                         <button
                           type="button"
                           onClick={() => void handleResend(client)}
-                          className="cursor-pointer rounded-[var(--radius-1)] border border-[var(--border-default)] px-2.5 py-1 text-xs font-medium text-[var(--text-body)] hover:border-[var(--color-primary)]"
+                          className="cursor-pointer rounded-[var(--radius-pill)] border border-[var(--border-default)] px-3 py-1 text-xs font-medium text-[var(--text-body)] transition hover:border-[var(--color-primary)]"
                         >
                           Reenviar link de activación
                         </button>

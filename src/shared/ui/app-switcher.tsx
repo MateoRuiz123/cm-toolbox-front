@@ -169,7 +169,7 @@ export const AppSwitcher = ({ apps, currentPath }: AppSwitcherProps) => {
   return (
     <div ref={containerRef} className="relative flex min-w-0 items-center gap-3">
       {/* Breadcrumb con disparador del selector */}
-      <div className="flex shrink-0 items-center gap-2 text-xs sm:text-sm">
+      <div className="flex min-w-0 items-center gap-2 text-xs sm:text-sm">
         <TransitionLink
           to="/"
           className="hidden shrink-0 font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--color-primary)] sm:inline-block"
@@ -189,7 +189,7 @@ export const AppSwitcher = ({ apps, currentPath }: AppSwitcherProps) => {
             aria-label={`Cambiar de herramienta (${routeTitle})`}
             onClick={handleToggle}
             onKeyDown={handleTriggerKeyDown}
-            className="inline-flex max-w-[240px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-1)] px-2 py-1 text-left font-bold tracking-tight text-[var(--text-body)] transition hover:bg-[var(--surface-sunken)] hover:text-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] sm:max-w-[320px]"
+            className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-[var(--radius-1)] px-2 py-1 text-left font-bold tracking-tight text-[var(--text-body)] transition hover:bg-[var(--surface-sunken)] hover:text-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] sm:max-w-[320px]"
           >
             <span className="truncate">{routeTitle}</span>
             <svg

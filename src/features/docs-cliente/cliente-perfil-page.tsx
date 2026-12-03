@@ -327,7 +327,7 @@ export const ClientePerfilPage = ({
           <button
             type="submit"
             disabled={!isDirty || saving}
-            className="cursor-pointer rounded-[var(--radius-pill)] bg-[var(--color-action)] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[var(--color-action-contrast)] transition hover:bg-[var(--color-action-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-[var(--radius-pill)] bg-[var(--color-action)] px-4 py-2.5 text-xs font-bold text-[var(--color-action-contrast)] transition hover:bg-[var(--color-action-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? "Guardando…" : "Guardar cambios"}
           </button>
