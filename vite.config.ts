@@ -80,22 +80,26 @@ export default defineConfig(({ mode }) => {
     preview: { port, proxy },
     build: {
       chunkSizeWarningLimit: 600,
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks(id) {
-            if (id.includes("@mui") || id.includes("@emotion")) {
-              return "vendor-mui";
-            }
-            if (id.includes("keycloak-js") || id.includes("@itcoordinadora")) {
-              return "vendor-auth";
-            }
-            if (
-              id.includes("node_modules/react/") ||
-              id.includes("node_modules/react-dom/") ||
-              id.includes("node_modules/react-router/")
-            ) {
-              return "vendor-react";
-            }
+          codeSplitting: {
+            groups: [
+              {
+                name: "vendor-mui",
+                test: /node_modules[\\/](@mui|@emotion)/,
+                priority: 30,
+              },
+              {
+                name: "vendor-auth",
+                test: /node_modules[\\/](keycloak-js|@itcoordinadora)/,
+                priority: 20,
+              },
+              {
+                name: "vendor-react",
+                test: /node_modules[\\/](react|react-dom|react-router)[\\/]/,
+                priority: 10,
+              },
+            ],
           },
         },
       },

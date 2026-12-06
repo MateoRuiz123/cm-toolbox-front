@@ -80,9 +80,7 @@ export const ClienteProfileProvider = ({
   );
 
   return (
-    <ClienteProfileContext.Provider value={value}>
-      {children}
-    </ClienteProfileContext.Provider>
+    <ClienteProfileContext value={value}>{children}</ClienteProfileContext>
   );
 };
 

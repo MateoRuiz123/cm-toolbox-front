@@ -173,7 +173,5 @@ export const AccessProvider = ({
     ],
   );
 
-  return (
-    <AccessContext.Provider value={value}>{children}</AccessContext.Provider>
-  );
+  return <AccessContext value={value}>{children}</AccessContext>;
 };

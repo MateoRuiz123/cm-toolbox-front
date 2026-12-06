@@ -6,12 +6,12 @@ import { useKeycloakAuth } from './use-keycloak-auth'
 
 const DevAuthProvider = ({ children }: { children: ReactNode }) => {
   const sesion = useDevAuth()
-  return <AuthContext.Provider value={sesion}>{children}</AuthContext.Provider>
+  return <AuthContext value={sesion}>{children}</AuthContext>
 }
 
 const KeycloakAuthProvider = ({ children }: { children: ReactNode }) => {
   const sesion = useKeycloakAuth()
-  return <AuthContext.Provider value={sesion}>{children}</AuthContext.Provider>
+  return <AuthContext value={sesion}>{children}</AuthContext>
 }
 
 /** Elige sesión mock en pnpm dev o Keycloak en build/deploy y al forzar el IdP. */
