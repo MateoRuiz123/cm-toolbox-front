@@ -5,6 +5,7 @@ import type {
   ProcessedLogLine,
 } from "./api/logs-types";
 import { buildGcpLogsExplorerUrl, buildGkeWorkloadUrl } from "./gcp-links";
+import { useGcpAccount } from "./use-gcp-account";
 import {
   detectSeverity,
   extractJsonSegment,
@@ -112,6 +113,10 @@ export const LogsViewer = ({
   target,
 }: LogsViewerProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { authUser, forceAccountChooser } = useGcpAccount();
+  const gcpTarget = target
+    ? { ...target, authUser, forceAccountChooser }
+    : undefined;
   const lastScrollTopRef = useRef(0);
   const [autoScroll, setAutoScroll] = useState(true);
   const [severityFilter, setSeverityFilter] = useState<"all" | LogSeverity>(
@@ -311,23 +316,31 @@ export const LogsViewer = ({
             />
             {isStreaming ? "En vivo" : "Detenido"}
           </span>
-          {target && (
+          {gcpTarget && (
             <div className="flex shrink-0 items-center gap-1">
               <a
-                href={buildGkeWorkloadUrl(target)}
+                href={buildGkeWorkloadUrl(gcpTarget)}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Abrir carga de trabajo en GKE (nueva pestaña)"
+                title={
+                  authUser
+                    ? `Abrir carga de trabajo en GKE con ${authUser} (nueva pestaña)`
+                    : "Abrir carga de trabajo en GKE (nueva pestaña)"
+                }
                 className="inline-flex items-center gap-1 rounded-[var(--radius-1)] border border-[var(--border-default)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
               >
                 <ExternalLinkIcon />
                 Workload GKE
               </a>
               <a
-                href={buildGcpLogsExplorerUrl(target)}
+                href={buildGcpLogsExplorerUrl(gcpTarget)}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Abrir en Cloud Logging (nueva pestaña)"
+                title={
+                  authUser
+                    ? `Abrir en Cloud Logging con ${authUser} (nueva pestaña)`
+                    : "Abrir en Cloud Logging (nueva pestaña)"
+                }
                 className="inline-flex items-center gap-1 rounded-[var(--radius-1)] border border-[var(--border-default)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]"
               >
                 <ExternalLinkIcon />

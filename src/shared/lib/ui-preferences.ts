@@ -5,6 +5,7 @@ export type ModoTema = "light" | "dark";
 export type SistemaVisual = "sigo";
 export type ModoDescanso = "normal" | "calido";
 export type ModoHubLayout = "ps5" | "bento";
+export type ModoCuentaGcp = "auto" | "custom" | "ask";
 
 export const PREFERENCIAS_KEYS = {
   THEME: "theme",
@@ -13,6 +14,8 @@ export const PREFERENCIAS_KEYS = {
   DESCANSO: "descanso_visual",
   MOVIMIENTO: "reducir_movimiento",
   HUB_LAYOUT: "hub_layout_mode",
+  GCP_ACCOUNT_MODE: "gcp_account_mode",
+  GCP_ACCOUNT_EMAIL: "gcp_account_email",
 } as const;
 
 export interface PreferenciasUI {
@@ -22,6 +25,8 @@ export interface PreferenciasUI {
   descanso?: string | null;
   movimiento?: string | null;
   hubLayout?: string | null;
+  gcpAccountMode?: string | null;
+  gcpAccountEmail?: string | null;
 }
 
 /** Obtiene el tema guardado o null si no se ha configurado. */
@@ -93,6 +98,34 @@ export const guardarPreferenciaHubLayout = (modo: ModoHubLayout): void => {
   safeStorage.setItem(PREFERENCIAS_KEYS.HUB_LAYOUT, modo);
 };
 
+/** Obtiene el modo de selección de cuenta Google para enlaces hacia GCP. */
+export const obtenerModoCuentaGcp = (): ModoCuentaGcp => {
+  const guardado = safeStorage.getItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_MODE);
+  if (guardado === "custom" || guardado === "ask") {
+    return guardado;
+  }
+  return "auto";
+};
+
+/** Guarda el modo de selección de cuenta Google para enlaces hacia GCP. */
+export const guardarModoCuentaGcp = (modo: ModoCuentaGcp): void => {
+  safeStorage.setItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_MODE, modo);
+};
+
+/** Obtiene el correo personalizado configurado para enlaces de GCP. */
+export const obtenerCorreoCuentaGcp = (): string =>
+  safeStorage.getItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_EMAIL)?.trim() ?? "";
+
+/** Guarda o limpia el correo personalizado para enlaces de GCP. */
+export const guardarCorreoCuentaGcp = (correo: string): void => {
+  const limpio = correo.trim().toLowerCase();
+  if (!limpio) {
+    safeStorage.removeItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_EMAIL);
+    return;
+  }
+  safeStorage.setItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_EMAIL, limpio);
+};
+
 /** Extrae snapshot de las preferencias de UI para que sobrevivan a limpiezas de sesión/logout. */
 export const obtenerSnapshotPreferencias = (): PreferenciasUI => ({
   theme: safeStorage.getItem(PREFERENCIAS_KEYS.THEME),
@@ -101,6 +134,8 @@ export const obtenerSnapshotPreferencias = (): PreferenciasUI => ({
   descanso: safeStorage.getItem(PREFERENCIAS_KEYS.DESCANSO),
   movimiento: safeStorage.getItem(PREFERENCIAS_KEYS.MOVIMIENTO),
   hubLayout: safeStorage.getItem(PREFERENCIAS_KEYS.HUB_LAYOUT),
+  gcpAccountMode: safeStorage.getItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_MODE),
+  gcpAccountEmail: safeStorage.getItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_EMAIL),
 });
 
 /** Restaura snapshot de preferencias de UI tras un logout o reseteo de almacenamiento. */
@@ -116,4 +151,14 @@ export const restaurarSnapshotPreferencias = (prefs: PreferenciasUI): void => {
     safeStorage.setItem(PREFERENCIAS_KEYS.MOVIMIENTO, prefs.movimiento);
   if (prefs.hubLayout)
     safeStorage.setItem(PREFERENCIAS_KEYS.HUB_LAYOUT, prefs.hubLayout);
+  if (prefs.gcpAccountMode)
+    safeStorage.setItem(
+      PREFERENCIAS_KEYS.GCP_ACCOUNT_MODE,
+      prefs.gcpAccountMode,
+    );
+  if (prefs.gcpAccountEmail)
+    safeStorage.setItem(
+      PREFERENCIAS_KEYS.GCP_ACCOUNT_EMAIL,
+      prefs.gcpAccountEmail,
+    );
 };

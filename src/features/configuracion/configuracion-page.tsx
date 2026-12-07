@@ -3,7 +3,39 @@ import { SmoothTitleAccent } from "@/shared/ui/smoothui";
 import { TransitionLink } from "@/shared/ui/transition-link";
 import { useTheme } from "../../app/theme-context";
 import { useAccess } from "../../shared/auth/access-context";
-import type { ModoHubLayout } from "../../shared/lib/ui-preferences";
+import type {
+  ModoCuentaGcp,
+  ModoHubLayout,
+} from "../../shared/lib/ui-preferences";
+import {
+  updateGcpAccountPreference,
+  useGcpAccount,
+} from "../logs/use-gcp-account";
+
+const GCP_ACCOUNT_OPTIONS: readonly {
+  readonly id: ModoCuentaGcp;
+  readonly nombre: string;
+  readonly detalle: string;
+}[] = [
+  {
+    id: "auto",
+    nombre: "Automático",
+    detalle:
+      "Usa la cuenta activa de gcloud (o tu correo corporativo de Keycloak si no está disponible).",
+  },
+  {
+    id: "custom",
+    nombre: "Cuenta específica",
+    detalle:
+      "Fuerza ?authuser=<correo> al abrir Workload GKE o Logs GCP para evitar la cuenta principal.",
+  },
+  {
+    id: "ask",
+    nombre: "Preguntar siempre",
+    detalle:
+      "Abre primero el selector oficial de Google para elegir la cuenta antes de abrir Google Cloud.",
+  },
+];
 
 const HUB_LAYOUT_OPCIONES: readonly {
   readonly id: ModoHubLayout;
@@ -36,6 +68,13 @@ export const ConfiguracionPage = () => {
   } = useTheme();
   const { showWelcomeLanding = true, updateWelcomeLandingPreference } =
     useAccess();
+  const {
+    mode: gcpMode,
+    customEmail: gcpCustomEmail,
+    gcloudAccount,
+    keycloakEmail,
+  } = useGcpAccount({ fetchRemote: true });
+  const detectedGcpEmail = gcloudAccount ?? keycloakEmail;
   const [savingWelcome, setSavingWelcome] = useState(false);
   const descansoActivo = descanso === "calido";
 
@@ -250,6 +289,101 @@ export const ConfiguracionPage = () => {
             />
           </button>
         </div>
+      </section>
+
+      <section aria-labelledby="gcp-account-titulo" className="mt-12">
+        <h2
+          id="gcp-account-titulo"
+          className="text-lg font-bold text-[var(--text-body)]"
+        >
+          Cuenta de Google para enlaces de GCP
+        </h2>
+        <p className="mt-2 max-w-xl text-sm leading-relaxed text-[var(--text-muted)]">
+          Define con qué cuenta se abrirán los botones{" "}
+          <strong className="font-semibold text-[var(--text-body)]">
+            Workload GKE
+          </strong>{" "}
+          y{" "}
+          <strong className="font-semibold text-[var(--text-body)]">
+            Logs GCP
+          </strong>{" "}
+          en Mis Backends y el Visor de Logs cuando tienes varias sesiones de
+          Google abiertas en el navegador.
+        </p>
+
+        <div
+          role="radiogroup"
+          aria-label="Modo de cuenta GCP"
+          className="mt-5 grid gap-4 sm:grid-cols-3"
+        >
+          {GCP_ACCOUNT_OPTIONS.map((opcion) => {
+            const activo = gcpMode === opcion.id;
+            return (
+              <button
+                key={opcion.id}
+                type="button"
+                role="radio"
+                aria-checked={activo}
+                onClick={() =>
+                  updateGcpAccountPreference(opcion.id, gcpCustomEmail)
+                }
+                className={`flex cursor-pointer flex-col justify-between rounded-[var(--radius-3)] border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] ${
+                  activo
+                    ? "border-[var(--border-focus)] bg-[var(--surface-card)]"
+                    : "border-[var(--border-default)] bg-[var(--surface-card)] hover:bg-[var(--surface-sunken)]"
+                }`}
+              >
+                <div>
+                  <span className="block text-sm font-semibold text-[var(--text-body)]">
+                    {opcion.nombre}
+                  </span>
+                  <span className="mt-1 block text-xs leading-relaxed text-[var(--text-muted)]">
+                    {opcion.detalle}
+                  </span>
+                </div>
+                <span className="mt-4 inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--color-primary)]">
+                  <span>{activo ? "Activo actualmente" : "Seleccionar"}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {gcpMode === "auto" && (
+          <p className="mt-4 rounded-[var(--radius-2)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-4 py-3 text-xs text-[var(--text-muted)]">
+            Cuenta detectada actualmente:{" "}
+            <strong className="font-mono text-[var(--text-body)]">
+              {detectedGcpEmail ??
+                "ninguna detectada (se abrirá sin authuser fijo)"}
+            </strong>
+          </p>
+        )}
+
+        {gcpMode === "custom" && (
+          <div className="surface mt-4 rounded-[var(--radius-3)] border border-[var(--border-default)] p-4">
+            <label
+              htmlFor="gcp-custom-email"
+              className="block text-sm font-medium text-[var(--text-body)]"
+            >
+              Correo de Google con permisos en el proyecto
+            </label>
+            <input
+              id="gcp-custom-email"
+              type="email"
+              value={gcpCustomEmail}
+              onChange={(event) =>
+                updateGcpAccountPreference("custom", event.target.value)
+              }
+              placeholder="tu.usuario@coordinadora.com"
+              className="mt-2 w-full max-w-md rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-card)] px-3 py-2 text-sm text-[var(--text-body)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-focus)] focus:outline-none focus:ring-1 focus:ring-[var(--border-focus)]"
+            />
+            <span className="mt-1.5 block text-xs text-[var(--text-muted)]">
+              Se guarda localmente en este navegador y se añade como{" "}
+              <span className="font-mono">authuser</span> en los enlaces de GKE
+              y Cloud Logging.
+            </span>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -41,6 +41,11 @@ import {
   type LogsAccesoRapido,
 } from "./logs-sesion";
 import { buildGcpLogsExplorerUrl, buildGkeWorkloadUrl } from "./gcp-links";
+import {
+  invalidateGcloudAccountCache,
+  setGcloudAccountCache,
+  useGcpAccount,
+} from "./use-gcp-account";
 
 type TailLinesOption = 100 | 200 | 500 | 1000;
 type SinceOption = "" | "5m" | "15m" | "1h" | "6h";
@@ -83,6 +88,7 @@ const FormErrorIcon = () => (
 );
 
 export const LogsPage = () => {
+  const { authUser, forceAccountChooser } = useGcpAccount({ fetchRemote: true });
   const { canPerformAction, profile } = useAccess();
   const userEmail = profile.email;
   const canViewProd = canPerformAction("logs", "view_prod");
@@ -181,6 +187,7 @@ export const LogsPage = () => {
     try {
       const authResult = await authCluster(selectedEnv);
       if (catalogRequestIdRef.current !== requestId) return;
+      setGcloudAccountCache(authResult.account ?? null);
       setEnvProject(authResult.project);
       const ns = await fetchNamespaces(selectedEnv);
       if (catalogRequestIdRef.current !== requestId) return;
@@ -503,6 +510,7 @@ export const LogsPage = () => {
   ]);
 
   const handleLoginSuccess = useCallback(() => {
+    invalidateGcloudAccountCache();
     if (env) void loadCatalogForEnv(env);
   }, [env, loadCatalogForEnv]);
 
@@ -519,6 +527,7 @@ export const LogsPage = () => {
     setFormError(null);
     try {
       await logoutGcloudSession();
+      invalidateGcloudAccountCache();
       handleStop();
       restauracionRef.current = null;
       guardarLogsSesion(null);
@@ -893,7 +902,11 @@ export const LogsPage = () => {
                     Google Cloud:
                   </span>
                   <a
-                    href={buildGkeWorkloadUrl(gcpPreviewTarget)}
+                    href={buildGkeWorkloadUrl({
+                      ...gcpPreviewTarget,
+                      authUser,
+                      forceAccountChooser,
+                    })}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-body)] transition hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)]"
@@ -901,7 +914,11 @@ export const LogsPage = () => {
                     Workload GKE
                   </a>
                   <a
-                    href={buildGcpLogsExplorerUrl(gcpPreviewTarget)}
+                    href={buildGcpLogsExplorerUrl({
+                      ...gcpPreviewTarget,
+                      authUser,
+                      forceAccountChooser,
+                    })}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-body)] transition hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)]"

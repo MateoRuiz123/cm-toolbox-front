@@ -22,6 +22,8 @@ describe("ConfiguracionPage", () => {
     safeStorage.removeItem(PREFERENCIAS_KEYS.THEME);
     safeStorage.removeItem(PREFERENCIAS_KEYS.DESCANSO);
     safeStorage.removeItem(PREFERENCIAS_KEYS.MOVIMIENTO);
+    safeStorage.removeItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_MODE);
+    safeStorage.removeItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_EMAIL);
     delete document.documentElement.dataset.sistema;
     delete document.documentElement.dataset.descanso;
     delete document.documentElement.dataset.movimiento;
@@ -103,5 +105,36 @@ describe("ConfiguracionPage", () => {
     expect(
       screen.getByRole("switch", { name: /mostrar pantalla de bienvenida/i }),
     ).toBeInTheDocument();
+  });
+
+  it("permite configurar la cuenta de Google para enlaces de GCP en Automático, Cuenta específica y Preguntar siempre", async () => {
+    const user = userEvent.setup();
+    renderPagina();
+
+    const autoRadio = screen.getByRole("radio", { name: /^automático/i });
+    const customRadio = screen.getByRole("radio", {
+      name: /cuenta específica/i,
+    });
+    const askRadio = screen.getByRole("radio", { name: /preguntar siempre/i });
+
+    expect(autoRadio).toHaveAttribute("aria-checked", "true");
+
+    await user.click(customRadio);
+    expect(customRadio).toHaveAttribute("aria-checked", "true");
+    expect(safeStorage.getItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_MODE)).toBe(
+      "custom",
+    );
+
+    const emailInput = screen.getByLabelText(
+      /correo de google con permisos en el proyecto/i,
+    );
+    await user.type(emailInput, "Mateo@Coordinadora.com");
+    expect(safeStorage.getItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_EMAIL)).toBe(
+      "mateo@coordinadora.com",
+    );
+
+    await user.click(askRadio);
+    expect(askRadio).toHaveAttribute("aria-checked", "true");
+    expect(safeStorage.getItem(PREFERENCIAS_KEYS.GCP_ACCOUNT_MODE)).toBe("ask");
   });
 });

@@ -66,13 +66,20 @@ export type { LogEnvironment, LogStreamMessage, WorkloadInfo };
 
 export const authCluster = async (
   env: LogEnvironment,
-): Promise<{ ok: boolean; label: string; project?: string }> =>
+): Promise<{
+  ok: boolean;
+  label: string;
+  project?: string;
+  account?: string | null;
+}> =>
   withLogsError(
     () =>
-      logsHttp.post<{ ok: boolean; label: string; project?: string }>(
-        "/auth",
-        { env },
-      ),
+      logsHttp.post<{
+        ok: boolean;
+        label: string;
+        project?: string;
+        account?: string | null;
+      }>("/auth", { env }),
     "Error autenticando clusters",
   );
 
@@ -107,6 +114,19 @@ export const logoutGcloudSession = async (): Promise<{ ok: boolean }> =>
     () => logsHttp.post<{ ok: boolean }>("/auth/logout"),
     "Error al cerrar sesión GCP",
   );
+
+/** Consulta la cuenta humana activa de gcloud en cm-logs-ms (null si no hay o es SA). */
+export const fetchGcloudActiveAccount = async (): Promise<string | null> => {
+  try {
+    const res = await logsHttp.get<{ account?: string | null }>(
+      "/gcloud-account",
+    );
+    const account = res.account?.trim().toLowerCase() ?? "";
+    return account || null;
+  } catch {
+    return null;
+  }
+};
 
 export const createLogsWebSocket = (): WebSocket => new WebSocket(buildWsUrl());
 

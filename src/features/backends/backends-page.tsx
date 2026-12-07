@@ -6,6 +6,10 @@ import { SmoothTitleAccent } from "@/shared/ui/smoothui";
 import type { LogEnvironment } from "../logs/api/logs-types";
 import { GcloudLoginModal } from "../logs/gcloud-login-modal";
 import {
+  invalidateGcloudAccountCache,
+  useGcpAccount,
+} from "../logs/use-gcp-account";
+import {
   guardarLogsSesion,
   idWorkload,
   registrarLogReciente,
@@ -79,6 +83,7 @@ const classifyBackend = (
 };
 
 export const BackendsPage = () => {
+  useGcpAccount({ fetchRemote: true });
   const navigate = useTransitionNavigate();
   const { profile, canPerformAction } = useAccess();
   const userEmail = profile.email;
@@ -706,6 +711,7 @@ export const BackendsPage = () => {
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={() => {
+          invalidateGcloudAccountCache();
           setAuthModalOpen(false);
           void refreshAllMetrics(backends, true);
         }}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { LogEnvironment } from "../logs/api/logs-types";
 import { BackendEnvMetricsSkeleton } from "./backend-skeleton";
 import { buildGcpLogsExplorerUrl, buildGkeWorkloadUrl } from "../logs/gcp-links";
+import { useGcpAccount } from "../logs/use-gcp-account";
 import type {
   BackendEnvTarget,
   UserBackendItem,
@@ -280,6 +281,10 @@ const BackendEnvColumn = ({
     ? (podWithIssue?.issueMessage ?? telemetry?.traffic.lastErrorMessage ?? null)
     : null;
 
+  const { authUser, forceAccountChooser } = useGcpAccount();
+  const resolvedGcpTarget = gcpTarget
+    ? { ...gcpTarget, authUser, forceAccountChooser }
+    : null;
   const hasHttpRequests = (telemetry?.traffic.totalRequests ?? 0) > 0;
   const hasStdoutLogs = (telemetry?.traffic.logLinesCount ?? 0) > 0;
 
@@ -567,7 +572,7 @@ const BackendEnvColumn = ({
         )}
       </div>
 
-      {target && gcpTarget && !isProdBlocked && (
+      {target && resolvedGcpTarget && !isProdBlocked && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-default)]/70 pt-2.5">
           <button
             type="button"
@@ -584,10 +589,14 @@ const BackendEnvColumn = ({
             Abrir en /logs
           </button>
           <a
-            href={buildGkeWorkloadUrl(gcpTarget)}
+            href={buildGkeWorkloadUrl(resolvedGcpTarget)}
             target="_blank"
             rel="noopener noreferrer"
-            title={`Abrir carga de trabajo ${target.workload} (${env.toUpperCase()}) en GKE`}
+            title={
+              authUser
+                ? `Abrir carga de trabajo ${target.workload} (${env.toUpperCase()}) en GKE con ${authUser}`
+                : `Abrir carga de trabajo ${target.workload} (${env.toUpperCase()}) en GKE`
+            }
             aria-label={`Workload GKE (${env.toUpperCase()}) para ${backend.name}`}
             className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] transition hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)]"
           >
@@ -595,10 +604,14 @@ const BackendEnvColumn = ({
             <span>Workload GKE</span>
           </a>
           <a
-            href={buildGcpLogsExplorerUrl(gcpTarget)}
+            href={buildGcpLogsExplorerUrl(resolvedGcpTarget)}
             target="_blank"
             rel="noopener noreferrer"
-            title={`Abrir logs de ${target.workload} (${env.toUpperCase()}) en Cloud Logging`}
+            title={
+              authUser
+                ? `Abrir logs de ${target.workload} (${env.toUpperCase()}) en Cloud Logging con ${authUser}`
+                : `Abrir logs de ${target.workload} (${env.toUpperCase()}) en Cloud Logging`
+            }
             aria-label={`Logs GCP (${env.toUpperCase()}) para ${backend.name}`}
             className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] transition hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)]"
           >
