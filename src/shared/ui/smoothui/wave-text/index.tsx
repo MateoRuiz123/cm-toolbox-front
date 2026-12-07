@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { motion } from 'motion/react'
 import { useMovimientoReducido } from '@/shared/lib/use-movimiento-reducido'
 
-export interface WaveTextProps {
+interface WaveTextProps {
   amplitude?: number
   children: string
   className?: string

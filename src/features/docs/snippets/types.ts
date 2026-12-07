@@ -7,7 +7,7 @@ export type SnippetLanguage =
   | "csharp"
   | "java";
 
-export interface SnippetLanguageMeta {
+interface SnippetLanguageMeta {
   readonly id: SnippetLanguage;
   readonly label: string;
   readonly shortLabel: string;

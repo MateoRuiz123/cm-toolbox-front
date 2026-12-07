@@ -8,7 +8,6 @@ import {
   SNIPPET_LANGUAGES,
   type SnippetInput,
   type SnippetLanguage,
-  type SnippetLanguageMeta,
 } from "./types";
 
 const SNIPPET_PREF_STORAGE_KEY = "cm-toolbox:docs-snippet-lang";
@@ -62,5 +61,4 @@ export {
   SNIPPET_LANGUAGES,
   type SnippetInput,
   type SnippetLanguage,
-  type SnippetLanguageMeta,
 };

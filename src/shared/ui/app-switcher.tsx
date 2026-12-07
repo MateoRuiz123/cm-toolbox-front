@@ -19,7 +19,7 @@ const STATIC_ROUTE_TITLES: readonly {
 ];
 
 /** Resuelve el título del breadcrumb a partir de las apps configuradas y rutas estáticas. */
-export const resolveRouteTitle = (
+const resolveRouteTitle = (
   pathname: string,
   apps: readonly EffectiveAppAccess[],
 ): string => {

@@ -289,12 +289,6 @@ export const updateAdminApi = async (
   return body.data;
 };
 
-/** @deprecated Usa `updateAdminApi`. */
-export const updateAdminApiAudiences = async (
-  apiId: string,
-  audiences: readonly string[],
-): Promise<DocsApiDetail> => updateAdminApi(apiId, { audiences });
-
 export const fetchApiVersions = async (
   apiId: string,
   signal?: AbortSignal,

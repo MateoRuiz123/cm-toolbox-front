@@ -1,7 +1,7 @@
 import { buildAccessHeaders } from "../../../shared/auth/access-api";
 import { safeStorage } from "../../../shared/lib/safe-storage";
 
-export type AppHealthState =
+type AppHealthState =
   | "online"
   | "degraded"
   | "offline"
@@ -144,7 +144,7 @@ export const probeAppHealth = async (
   }
 };
 
-export const readLocalUsageCounts = (): Record<string, number> => {
+const readLocalUsageCounts = (): Record<string, number> => {
   try {
     const raw = safeStorage.getItem(LOCAL_USAGE_KEY);
     if (!raw) return {};

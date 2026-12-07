@@ -112,13 +112,6 @@
   --elevation-raised: var(--shadow-3);
   --elevation-modal: var(--shadow-24);
 
-  --folder-back: #0066cc;
-  --folder-flap: #0052a3;
-  --folder-stroke: #3385d6;
-  --folder-card: #ffffff;
-  --folder-card-stroke: #e0e0e0;
-  --folder-line: #90caf9;
-
   /* ── Login: scrim, vidrio y anchos de tarjeta ───────────────── */
   --scrim-login: rgba(0, 0, 0, 0.4);
   --blur-glass: blur(10px);
@@ -450,8 +443,6 @@ html[data-descanso="calido"] {
   --text-body: #2c2823;
   --text-muted: #665f55;
   --border-default: #dcd5c7;
-  --folder-card: #faf6ed;
-  --folder-card-stroke: #dcd5c7;
 }
 
 html.dark[data-descanso="calido"] {
@@ -474,8 +465,6 @@ html.dark[data-descanso="calido"] {
   --text-body: #e6dfd5;
   --text-muted: #a89f93;
   --border-default: #332e28;
-  --folder-card: #2a2621;
-  --folder-card-stroke: #332e28;
 }
 
 /* En @layer base para que las utilidades transition-* de Tailwind sigan ganando. */

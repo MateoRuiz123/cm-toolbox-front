@@ -27,7 +27,7 @@ export interface UserBackendItem {
   readonly updatedAt?: string;
 }
 
-export interface PodMetricItem {
+interface PodMetricItem {
   readonly name: string;
   readonly phase: string;
   readonly ready: boolean;
@@ -39,7 +39,7 @@ export interface PodMetricItem {
   readonly issueMessage?: string | null;
 }
 
-export interface TrafficMetricsSummary {
+interface TrafficMetricsSummary {
   readonly windowMinutes: number;
   readonly sampledPod: string | null;
   readonly sampledPodsCount?: number;
@@ -56,7 +56,7 @@ export interface TrafficMetricsSummary {
   readonly lastErrorMessage?: string | null;
 }
 
-export type WorkloadHealthStatus = "healthy" | "degraded" | "offline";
+type WorkloadHealthStatus = "healthy" | "degraded" | "offline";
 
 export interface WorkloadTelemetryData {
   readonly env: LogEnvironment;
@@ -120,7 +120,7 @@ const storageKeyForUser = (email?: string): string => {
   return normalized ? `${LOCAL_STORAGE_PREFIX}:${normalized}` : LOCAL_STORAGE_PREFIX;
 };
 
-export const readLocalBackends = (email?: string): UserBackendItem[] => {
+const readLocalBackends = (email?: string): UserBackendItem[] => {
   try {
     const raw = safeStorage.getItem(storageKeyForUser(email));
     if (!raw) return [];

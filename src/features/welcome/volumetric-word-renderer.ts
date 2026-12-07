@@ -34,7 +34,7 @@ const FALLBACK_TEXT_DARK: RgbTuple = [228 / 255, 231 / 255, 238 / 255];
 /**
  * Convierte un color CSS en formato #rgb, #rrggbb o rgb(...) a RGB normalizado [0..1].
  */
-export const parseCssColorToRgb01 = (
+const parseCssColorToRgb01 = (
   raw: string,
   fallback: RgbTuple,
 ): RgbTuple => {

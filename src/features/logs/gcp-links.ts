@@ -76,13 +76,13 @@ const applyGcpAccountRouting = (
 };
 
 /** Resuelve el ID del proyecto de GCP a partir del target o del ambiente. */
-export const resolveGcpProject = (target: LogsGcpTarget): string =>
+const resolveGcpProject = (target: LogsGcpTarget): string =>
   target.project?.trim() ||
   DEFAULT_PROJECT_BY_ENV[target.env] ||
   DEFAULT_PROJECT_BY_ENV.test;
 
 /** Resuelve la ubicación GKE del clúster. */
-export const resolveGcpLocation = (target: LogsGcpTarget): string =>
+const resolveGcpLocation = (target: LogsGcpTarget): string =>
   target.location?.trim() || DEFAULT_GKE_LOCATION;
 
 /** Construye la URL directa al Deployment en Google Kubernetes Engine Console. */

@@ -32,7 +32,7 @@ const LG_ROW_SPAN_CLASS: Readonly<Record<number, string>> = {
   3: "lg:row-span-3 min-h-[540px]",
 };
 
-export const BENTO_SPAN_CLASS: Readonly<Record<string, string>> = {
+const BENTO_SPAN_CLASS: Readonly<Record<string, string>> = {
   featured: `${LG_COL_SPAN_CLASS[7]} ${LG_ROW_SPAN_CLASS[1]}`,
   wide: `${LG_COL_SPAN_CLASS[5]} ${LG_ROW_SPAN_CLASS[1]}`,
   standard: `${LG_COL_SPAN_CLASS[4]} ${LG_ROW_SPAN_CLASS[1]}`,
@@ -44,7 +44,7 @@ export const BENTO_SIZE_LABEL: Readonly<Record<string, string>> = {
   standard: "Compacta",
 };
 
-export const isValidBentoSize = (val: unknown): val is BentoSize =>
+const isValidBentoSize = (val: unknown): val is BentoSize =>
   val === "featured" ||
   val === "wide" ||
   val === "standard" ||
@@ -146,7 +146,7 @@ export const resolveBentoSizes = (
   return merged;
 };
 
-export const readCachedBentoSizes = (): Record<string, BentoSize> => {
+const readCachedBentoSizes = (): Record<string, BentoSize> => {
   try {
     const raw = safeStorage.getItem(GLOBAL_BENTO_CACHE_KEY);
     if (!raw) return {};

@@ -10,7 +10,7 @@ const HTTP_METHODS = [
 
 type JsonRecord = Record<string, unknown>;
 
-export type FieldRow = {
+type FieldRow = {
   readonly name: string;
   readonly type: string;
   readonly required: boolean;
@@ -30,13 +30,13 @@ export type HeaderRow = {
   readonly description: string;
 };
 
-export type ErrorView = {
+type ErrorView = {
   readonly status: string;
   readonly description: string;
   readonly json: string | null;
 };
 
-export type QuerySample = {
+type QuerySample = {
   readonly name: string;
   readonly required: boolean;
   readonly sample?: string;
@@ -68,7 +68,7 @@ export type OperationView = {
   readonly usesBasic: boolean;
 };
 
-export type AuthView = {
+type AuthView = {
   readonly description: string;
   readonly curl: string | null;
   readonly bearerHint: string | null;

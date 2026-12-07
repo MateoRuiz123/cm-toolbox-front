@@ -2,7 +2,7 @@ export type LogEnvironment = 'prod' | 'test'
 
 export type LogSeverity = 'error' | 'warn' | 'info' | 'debug'
 
-export type ServerLogMessageType =
+type ServerLogMessageType =
   | 'authenticated'
   | 'log'
   | 'error'

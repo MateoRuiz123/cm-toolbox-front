@@ -2,7 +2,7 @@ import { buildOpenApiDocument, type OperationView } from "./openapi-document";
 
 export type OpenApiDiffKind = "added" | "modified" | "deprecated" | "removed";
 
-export interface OpenApiDiffEntry {
+interface OpenApiDiffEntry {
   readonly kind: OpenApiDiffKind;
   readonly method: string;
   readonly path: string;

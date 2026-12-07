@@ -3,7 +3,7 @@ export type OpenApiSourceMode = "file" | "editor" | "builder";
 const MAX_BYTES = 2 * 1024 * 1024;
 
 /** Detecta extensión razonable para el blob OpenAPI. */
-export const openApiFileName = (text: string): string => {
+const openApiFileName = (text: string): string => {
   const trimmed = text.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     return "openapi.json";
@@ -12,18 +12,13 @@ export const openApiFileName = (text: string): string => {
 };
 
 /** Construye un `File` a partir del texto del editor del portal. */
-export const fileFromOpenApiText = (text: string): File => {
+const fileFromOpenApiText = (text: string): File => {
   const name = openApiFileName(text);
   const type = name.endsWith(".json")
     ? "application/json"
     : "application/yaml";
   return new File([text], name, { type });
 };
-
-/** Modos que publican desde texto (editor o constructor). */
-export const isTextSourceMode = (
-  mode: OpenApiSourceMode,
-): mode is "editor" | "builder" => mode === "editor" || mode === "builder";
 
 export const validateOpenApiSource = (
   file: File | null,
@@ -60,5 +55,3 @@ export const resolveOpenApiFile = (
   }
   return fileFromOpenApiText(editorText);
 };
-
-export { MAX_BYTES as OPENAPI_MAX_BYTES };

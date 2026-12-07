@@ -160,23 +160,3 @@ export const updateMyPreferences = async (payload: {
   }
   return parsed.data;
 };
-
-/** Consulta conteos de uso por herramienta de forma segura para priorizar atajos en navegación. */
-export const fetchUsageCountsSafe = async (
-  signal?: AbortSignal,
-): Promise<Readonly<Record<string, number>>> => {
-  try {
-    const response = await fetch(`${ACCESS_BASE_PATH}/apps/usage-ranking`, {
-      method: "GET",
-      headers: buildAccessHeaders(false),
-      signal,
-    });
-    if (!response.ok) return {};
-    const body = (await response.json()) as {
-      data?: { counts?: Record<string, number> };
-    };
-    return body?.data?.counts ?? {};
-  } catch {
-    return {};
-  }
-};

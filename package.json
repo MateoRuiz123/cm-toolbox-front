@@ -2,7 +2,7 @@
   "name": "cm-toolbox-front",
   "description": "Portal y Hub de herramientas de apoyo y diagnóstico",
   "private": true,
-  "version": "1.24.0",
+  "version": "1.25.0",
   "type": "module",
   "engines": {
     "node": ">=26"

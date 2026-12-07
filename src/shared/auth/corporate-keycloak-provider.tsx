@@ -17,5 +17,3 @@ export const CorporateKeycloakProvider = ({
     {children}
   </KeycloakProvider>
 );
-
-export default CorporateKeycloakProvider;

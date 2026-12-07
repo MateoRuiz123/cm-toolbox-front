@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { AuthContext } from "../../shared/auth/auth-context-base";
 import { useAccess } from "../../shared/auth/access-context";
 import { useMovimientoReducido } from "../../shared/lib/use-movimiento-reducido";
 import { usePageTitle } from "../../shared/lib/use-page-title";
@@ -23,7 +24,7 @@ const NON_PERSONAL_NAME_PATTERN =
  * Construye el saludo de bienvenida tomando únicamente el primer nombre de pila.
  * Evita mostrar sufijos de rol entre paréntesis o placeholders de sesión local de desarrollo.
  */
-export const resolveWelcomeGreeting = (
+const resolveWelcomeGreeting = (
   displayName?: string | null,
   email?: string | null,
 ): string => {
@@ -58,6 +59,7 @@ export const WelcomeLandingPage = ({
   const navigate = useTransitionNavigate();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wordSlotRef = useRef<HTMLDivElement | null>(null);
+  const auth = useContext(AuthContext);
   const {
     profile,
     showWelcomeLanding = true,
@@ -68,10 +70,16 @@ export const WelcomeLandingPage = ({
   const [webglSupported, setWebglSupported] = useState(true);
   const [savingPreference, setSavingPreference] = useState(false);
 
+  const greetingEmail = profile?.email ?? auth?.email;
+  const isDevBypass =
+    greetingEmail?.trim().toLowerCase() === DEV_BYPASS_EMAIL;
   const greetingText = resolveWelcomeGreeting(
-    profile?.displayName,
-    profile?.email,
+    auth?.perfil?.primerNombre ??
+      auth?.perfil?.nombreCompleto ??
+      profile?.displayName,
+    greetingEmail,
   );
+  const cargoWelcome = !isDevBypass ? auth?.perfil?.cargo : undefined;
 
   const handleEnterPortal = useCallback(() => {
     if (onContinue) {
@@ -199,6 +207,11 @@ export const WelcomeLandingPage = ({
           <p className="text-lg font-bold tracking-tight text-[var(--text-body)] sm:text-2xl">
             {greetingText}
           </p>
+          {cargoWelcome && (
+            <p className="mt-1 rounded-full border border-[var(--border-default)] bg-[var(--surface-card)]/85 px-3 py-0.5 text-xs font-semibold text-[var(--color-primary)] backdrop-blur-xs">
+              {cargoWelcome}
+            </p>
+          )}
           <p className="mt-0.5 text-sm leading-relaxed text-[var(--text-body)]/85 [@media(min-height:540px)]:mt-1 sm:text-base">
             Tus herramientas de soporte y diagnóstico, en un solo lugar.
           </p>

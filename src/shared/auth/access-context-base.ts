@@ -55,7 +55,7 @@ export const createContextValueFromProfile = (
   ...overrides,
 });
 
-export const DEFAULT_CONTEXT_VALUE = createContextValueFromProfile(
+const DEFAULT_CONTEXT_VALUE = createContextValueFromProfile(
   buildFallbackAccessProfile(),
 );
 

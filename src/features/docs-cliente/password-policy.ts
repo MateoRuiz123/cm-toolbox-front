@@ -8,7 +8,7 @@
  */
 
 export const PASSWORD_MIN_LENGTH = 8;
-export const PASSWORD_SPECIAL_CHAR_RE = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~`]/;
+const PASSWORD_SPECIAL_CHAR_RE = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~`]/;
 
 export interface PasswordCheckItem {
   readonly id: "minLength" | "uppercase" | "lowercase" | "number" | "special";

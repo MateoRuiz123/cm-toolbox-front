@@ -2,6 +2,7 @@ import { ThemeToggle } from "./theme-toggle";
 import { CommandPalette } from "./command-palette";
 import { AppSwitcher } from "./app-switcher";
 import { TransitionLink } from "./transition-link";
+import { UserProfileMenu } from "./user-profile-menu";
 import { useLocation } from "react-router";
 import { useAuth } from "../auth/use-auth";
 import { useAccess } from "../auth/access-context";
@@ -17,8 +18,8 @@ const ROLE_LABELS: Record<string, string> = {
  * Barra de 64px con controles de usuario, rol efectivo y modo de color.
  */
 export const AppHeader = () => {
-  const { email, terminal, cerrarSesion } = useAuth();
-  const { roleId, canManageApps, canManageUsers, apps } = useAccess();
+  const { email, terminal, perfil, cerrarSesion } = useAuth();
+  const { roleId, profile, canManageApps, canManageUsers, apps } = useAccess();
   const { pathname: path } = useLocation();
   const esHome = path === "/" || path === "/hub";
   const esAdmin = path.startsWith("/admin");
@@ -90,55 +91,14 @@ export const AppHeader = () => {
           </TransitionLink>
         )}
 
-        {email && (
-          <div className="hidden sm:flex flex-col items-end text-right">
-            <div className="flex items-center gap-1.5">
-              <span
-                className="text-xs font-semibold text-[var(--text-body)] max-w-[180px] truncate"
-                title={email}
-              >
-                {email}
-              </span>
-              <span className="rounded-full border border-[var(--border-default)] bg-[var(--surface-sunken)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--color-primary)]">
-                {ROLE_LABELS[roleId] ?? roleId}
-              </span>
-            </div>
-            {terminal ? (
-              <span className="text-[11px] text-[var(--text-muted)]">
-                Terminal:{" "}
-                <strong className="text-[var(--color-primary)]">
-                  {terminal}
-                </strong>
-              </span>
-            ) : (
-              <span className="text-[11px] text-[var(--text-muted)]">
-                Coordinadora Mercantil
-              </span>
-            )}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={cerrarSesion}
-          title="Cerrar sesión"
-          aria-label="Cerrar sesión"
-          className="flex size-9 items-center justify-center rounded-[var(--radius-1)] border border-[var(--border-default)] bg-[var(--surface-card)] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-sunken)] hover:text-[var(--state-error)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] cursor-pointer"
-        >
-          <svg
-            className="size-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-            />
-          </svg>
-        </button>
+        <UserProfileMenu
+          email={email}
+          terminal={terminal}
+          perfil={perfil}
+          displayName={profile?.displayName}
+          roleLabel={ROLE_LABELS[roleId] ?? roleId}
+          onLogout={cerrarSesion}
+        />
 
         <TransitionLink
           to="/configuracion"

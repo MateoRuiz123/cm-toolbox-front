@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export type CopyStatus = 'idle' | 'copied' | 'error'
+type CopyStatus = 'idle' | 'copied' | 'error'
 
 export interface UseCopyToClipboardResult {
   readonly status: CopyStatus

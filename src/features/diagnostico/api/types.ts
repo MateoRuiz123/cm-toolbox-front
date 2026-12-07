@@ -1,6 +1,6 @@
 export type Veredicto = 'OK' | 'PARCIAL' | 'NO_MIGRADA' | 'BLOQUEADA' | 'NO_ENCONTRADA'
-export type ResultadoCheck = 'cumple' | 'no_cumple'
-export type TipoCuenta = string
+type ResultadoCheck = 'cumple' | 'no_cumple'
+type TipoCuenta = string
 
 export interface CheckResultado {
   id: string
@@ -65,7 +65,7 @@ export interface DiagnosticoInput {
   codigos_despacho: number[]
 }
 
-export type ReintentoStatus = 'idle' | 'loading' | 'success' | 'error'
+type ReintentoStatus = 'idle' | 'loading' | 'success' | 'error'
 
 export interface ReintentoItemState {
   status: ReintentoStatus

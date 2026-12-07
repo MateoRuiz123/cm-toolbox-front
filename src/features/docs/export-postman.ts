@@ -1,11 +1,11 @@
 import { buildOpenApiDocument, type OperationView } from "./openapi-document";
 
-export interface PostmanHeader {
+interface PostmanHeader {
   readonly key: string;
   readonly value: string;
 }
 
-export interface PostmanItem {
+interface PostmanItem {
   readonly name: string;
   readonly request: {
     readonly method: string;
@@ -44,7 +44,7 @@ export interface PostmanItem {
   };
 }
 
-export interface PostmanFolder {
+interface PostmanFolder {
   readonly name: string;
   readonly item: readonly PostmanItem[];
 }

@@ -1,6 +1,6 @@
 import { obtenerToken } from "../auth/token";
 
-export interface RequestOptions extends RequestInit {
+interface RequestOptions extends RequestInit {
   readonly timeoutMs?: number;
   readonly skipAuth?: boolean;
   readonly tokenGetter?: () => string | null | Promise<string | null>;

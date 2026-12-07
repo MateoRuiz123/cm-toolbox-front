@@ -5,7 +5,7 @@ import { WaveText } from '@/shared/ui/smoothui/wave-text'
 
 type HeadingTag = 'h1' | 'h2' | 'h3'
 
-export interface SmoothTitleAccentProps {
+interface SmoothTitleAccentProps {
   readonly as?: HeadingTag
   readonly className?: string
   readonly accessibleTitle: string
@@ -40,7 +40,7 @@ export const SmoothTitleAccent = ({
   )
 }
 
-export interface SmoothLinkScrambleProps {
+interface SmoothLinkScrambleProps {
   readonly to: string
   readonly className?: string
   readonly accessibleLabel: string

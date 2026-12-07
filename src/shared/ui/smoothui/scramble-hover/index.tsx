@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMovimientoReducido } from '@/shared/lib/use-movimiento-reducido'
 
-export interface ScrambleHoverProps {
+interface ScrambleHoverProps {
   children: string
   className?: string
   duration?: number

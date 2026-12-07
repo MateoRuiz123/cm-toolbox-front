@@ -17,7 +17,7 @@ import {
   supportsViewTransitions,
 } from "./view-transition";
 
-export type TransitionNavigateOptions = NavigateOptions & {
+type TransitionNavigateOptions = NavigateOptions & {
   readonly skipViewTransition?: boolean;
 };
 

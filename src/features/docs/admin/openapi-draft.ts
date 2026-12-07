@@ -8,7 +8,7 @@ const HTTP_METHODS = [
 
 export type DraftHttpMethod = (typeof HTTP_METHODS)[number];
 
-export type DraftFieldType =
+type DraftFieldType =
   | "string"
   | "number"
   | "integer"
